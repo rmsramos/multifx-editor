@@ -98,7 +98,9 @@ describe('AlsaMidiTransport.readAllPresets (região 50 02)', () => {
     expect(Array.from(blob.subarray(7 * 21, 8 * 21))).toEqual(rawOf(7))
     expect(Array.from(blob.subarray(35 * 21, 36 * 21))).toEqual(rawOf(35))
     expect(exec).toHaveBeenCalledTimes(2)
-    expect((exec.mock.calls[0][0] as string[])).toEqual(expect.arrayContaining(['-i', '30']))
+    // v99: 30 ms perde ~1/3 das respostas; 60 ms já responde tudo (medido em 2026-12-01)
+    const args = exec.mock.calls[0][0] as string[]
+    expect(Number(args[args.indexOf('-i') + 1])).toBeGreaterThanOrEqual(60)
   })
 
   it('falha explicitamente se algum slot não responde (nunca completa com fábrica)', async () => {

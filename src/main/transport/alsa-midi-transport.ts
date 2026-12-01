@@ -24,8 +24,13 @@ import {
 
 const execFileAsync = promisify(execFile)
 
-/** Espaço entre as leituras em lote da região 50 02 (sem ele o pedal ignora a rajada). */
-const STORED_READ_INTERVAL_MS = 30
+/**
+ * Espaço entre as leituras em lote da região 50 02 (sem ele o pedal ignora a rajada).
+ * A v96 responde as 36 com 30 ms; a v99 é mais lenta e descarta pedidos: 22-23/36 com 30 ms,
+ * 29-30 com 40, 35-36 com 50 e 36/36 a partir de 60 (4 rodadas por intervalo, 2026-12-01).
+ * 80 ms dá folga; cada resposta perdida custaria uma releitura de ~1 s.
+ */
+const STORED_READ_INTERVAL_MS = 80
 
 // O Tank G é USB-MIDI class-compliant; o kernel o expõe como porta ALSA rawmidi.
 // Falamos com ele via `amidi` (alsa-utils) — sem dependência nativa, validado contra
@@ -255,7 +260,7 @@ export class AlsaMidiTransport implements Transport {
    */
   async readAllPresets(): Promise<Uint8Array> {
     // As 36 leituras vão num único amidi, espaçadas (-i): sem intervalo o pedal descarta
-    // a rajada inteira; com 30 ms responde as 36 em ~2 s (medido em 2026-11-02).
+    // a rajada inteira. Com 80 ms, a v99 responde as 36 em ~3,9 s (ver STORED_READ_INTERVAL_MS).
     const all = Array.from({ length: 36 }, (_, i) => hex(buildStoredPresetRead(i))).join(' ')
     const stdout = await this.amidiExec(
       ['-i', String(STORED_READ_INTERVAL_MS), '-S', all, '-d', '-t', '1'],

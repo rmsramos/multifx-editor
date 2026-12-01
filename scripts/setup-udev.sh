@@ -5,13 +5,14 @@
 # needed if your user is not in the "audio" group.
 # Run: sudo bash scripts/setup-udev.sh
 
-# M-VAVE Tank G: Jieli Technology USB Composite Device
-VENDOR_ID="4c4a"
-PRODUCT_ID="c755"
+# M-VAVE Tank G USB IDs (vendor:product). The ID depends on the factory firmware:
+#   4c4a:c755  "USB Composite Device" (seen on firmware 96)
+#   3654:7756  "TANK-Gv2"             (seen on firmware 99)
+USB_IDS="4c4a:c755 3654:7756"
 
-RULE="SUBSYSTEM==\"sound\", ATTRS{idVendor}==\"$VENDOR_ID\", ATTRS{idProduct}==\"$PRODUCT_ID\", MODE=\"0666\""
-
-echo "$RULE" | sudo tee /etc/udev/rules.d/99-multifx-editor.rules
+for id in $USB_IDS; do
+  echo "SUBSYSTEM==\"sound\", ATTRS{idVendor}==\"${id%%:*}\", ATTRS{idProduct}==\"${id##*:}\", MODE=\"0666\""
+done | sudo tee /etc/udev/rules.d/99-multifx-editor.rules
 sudo udevadm control --reload-rules
 sudo udevadm trigger
 
