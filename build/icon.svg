@@ -1,0 +1,21 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
+  <!-- Ícone do MultiFX Editor. O "FX" usa a fonte Chakra Petch 700 (@fontsource/chakra-petch);
+       para gerar o PNG, renderize com essa fonte disponível. Cores: âmbar da marca e as cores
+       dos blocos na ordem da cadeia (Gate, Amp, Mod, Delay, Reverb, Cab), como em src/renderer/theme.ts. -->
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#262932"/>
+      <stop offset="1" stop-color="#0f1014"/>
+    </linearGradient>
+  </defs>
+  <rect x="8" y="8" width="496" height="496" rx="112" fill="url(#bg)"/>
+  <rect x="9.5" y="9.5" width="493" height="493" rx="110.5" fill="none" stroke="#3a3d47" stroke-width="3"/>
+  <text x="256" y="300" text-anchor="middle" font-family="Chakra Petch" font-weight="700" font-size="236" letter-spacing="-6" fill="#fbbf24">FX</text>
+  <line x1="118" y1="388" x2="394" y2="388" stroke="#3a3d47" stroke-width="8" stroke-linecap="round"/>
+  <circle cx="118" cy="388" r="19" fill="#f8fafc"/>
+  <circle cx="173.2" cy="388" r="19" fill="#ef4444"/>
+  <circle cx="228.4" cy="388" r="19" fill="#4ade80"/>
+  <circle cx="283.6" cy="388" r="19" fill="#3b82f6"/>
+  <circle cx="338.8" cy="388" r="19" fill="#a78bfa"/>
+  <circle cx="394" cy="388" r="19" fill="#fb923c"/>
+</svg>
