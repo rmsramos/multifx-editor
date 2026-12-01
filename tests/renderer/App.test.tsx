@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
-import { render, screen, fireEvent } from '@testing-library/react'
+import { render, screen, fireEvent, act } from '@testing-library/react'
 import { usePresetStore } from '@renderer/stores/preset-store'
 import { useSettingsStore } from '@renderer/stores/settings-store'
 
@@ -59,6 +59,20 @@ describe('App: modos Painel e Rig', () => {
     render(<App />)
     fireEvent.click(screen.getByRole('button', { name: 'Rig' }))
     expect(screen.getByRole('button', { name: 'Edit Amp' })).toBeInTheDocument()
+  })
+
+  it.each(['panel', 'rig'] as const)('o afinador na tela (%s) trava o editor no lugar do aviso de bypass', (mode) => {
+    bypass = true
+    useSettingsStore.setState({ viewMode: mode })
+    usePresetStore.setState({ screenTuner: 'open' })
+    const { container } = render(<App />)
+    expect(screen.getByRole('region', { name: 'Tuner' })).toBeInTheDocument()
+    expect(screen.queryByText(/Bypass is on/)).toBeNull()
+    expect(container.querySelector('[aria-disabled="true"]')).not.toBeNull()
+    expect(screen.getByRole('button', { name: 'Preset 1B' }).closest('[inert]')).toBeNull()
+    act(() => usePresetStore.setState({ screenTuner: 'closing' }))
+    expect(screen.getByRole('button', { name: 'Preset 1B', hidden: true }).closest('[inert]')).not.toBeNull()
+    act(() => usePresetStore.setState({ screenTuner: 'closed' }))
   })
 
   it.each(['panel', 'rig'] as const)('com bypass (%s) o editor trava, mas a faixa de presets segue clicável', (mode) => {

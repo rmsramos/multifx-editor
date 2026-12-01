@@ -203,3 +203,21 @@ describe('regressões de bugs latentes', () => {
     expect(newCalls.map(([a]) => a)).toEqual([...PRESET_PARAM_ADDRESSES])
   })
 })
+
+describe('ParamWriteQueue: buffer recarregado pelo pedal (saída do bypass)', () => {
+  it('depois de invalidate, o mesmo preset é reenviado inteiro', async () => {
+    const { writeParam } = instantWriter()
+    const queue = new ParamWriteQueue(writeParam)
+    const edited = makePreset({ noiseGate: 33 })
+    queue.enqueuePreset(edited)
+    await vi.waitFor(() => expect(queue.getState()).toBe('synced'))
+    writeParam.mockClear()
+
+    queue.enqueuePreset(edited) // sem invalidate: o diff não envia nada
+    expect(writeParam).not.toHaveBeenCalled()
+
+    queue.invalidate()
+    queue.enqueuePreset(edited)
+    await vi.waitFor(() => expect(writeParam).toHaveBeenCalledTimes(PRESET_PARAM_ADDRESSES.length))
+  })
+})

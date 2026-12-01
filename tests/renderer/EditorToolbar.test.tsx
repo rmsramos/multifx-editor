@@ -17,7 +17,41 @@ const baseProps = {
   tunerActive: false,
   tunerPending: false,
   onTunerToggle: vi.fn(),
+  screenTuner: 'closed' as const,
+  onScreenTunerToggle: vi.fn(),
 }
+
+describe('EditorToolbar: afinar na tela', () => {
+  const button = () => screen.getByRole('button', { name: 'Tune on screen' })
+
+  it('chama onScreenTunerToggle e indica quando está aberto', () => {
+    const onScreenTunerToggle = vi.fn()
+    const { rerender } = render(<EditorToolbar {...baseProps} onScreenTunerToggle={onScreenTunerToggle} />)
+    expect(button()).toHaveAttribute('aria-pressed', 'false')
+    fireEvent.click(button())
+    expect(onScreenTunerToggle).toHaveBeenCalledOnce()
+    rerender(<EditorToolbar {...baseProps} screenTuner="open" />)
+    expect(button()).toHaveAttribute('aria-pressed', 'true')
+    expect(button()).toBeEnabled()
+  })
+
+  it('aberto, desabilita o bypass e o afinador do pedal', () => {
+    render(<EditorToolbar {...baseProps} bypass screenTuner="open" />)
+    expect(screen.getByRole('switch', { name: 'Bypass' })).toBeDisabled()
+    expect(screen.getByRole('switch', { name: 'Pedal tuner' })).toBeDisabled()
+  })
+
+  it.each([
+    ['sem conexão', { connectionStatus: 'disconnected' as const }],
+    ['com o afinador do pedal ativo', { tunerActive: true }],
+    ['com o afinador do pedal mudando', { tunerPending: true }],
+    ['ao abrir', { screenTuner: 'opening' as const }],
+    ['ao fechar', { screenTuner: 'closing' as const }],
+  ])('fica desabilitado %s', (_label, props) => {
+    render(<EditorToolbar {...baseProps} {...props} />)
+    expect(button()).toBeDisabled()
+  })
+})
 
 describe('EditorToolbar — Afinador', () => {
   it('chama onTunerToggle ao clicar no switch', () => {

@@ -165,6 +165,15 @@ OFF: f0 00 32 09 49 00 00 00 02  20 00 00 00  1e 00 00 00  7f  77 03  f7
 - **Sem footswitch físico de bypass** no pedal (A/B/C/D = efeitos/presets; B+C = modos de
   sistema). Logo o bypass é comandado só por software → estado otimista no app é confiável.
 
+- **Efeitos ao sair do bypass** (medidos na v99, 2026-12-01): o pedal recarrega o preset da
+  flash, então os ajustes não salvos somem do buffer (Gain 70 não salvo voltou a 74). Ele
+  também cai sempre em NORMAL, mesmo que o bypass tenha sido ligado no LIVE. O app compensa
+  no `BypassController` (invalida a fila de escrita e volta ao LIVE) e reaplica os ajustes.
+- **Áudio USB** (v99, 2026-12-01): continua no bypass, com os dois canais praticamente iguais
+  (Mi grave a cerca de −48 dBFS RMS). No modo afinador, todas as amostras são zero. Por isso,
+  o afinador na tela usa o bypass. Sem tocar, também há trechos zerados: silêncio não indica
+  o modo afinador.
+
 ## Layout do preset — CONFIRMADO no app oficial (Tank-Gv2, 2026-06-10)
 
 Cruzando um export de preset do próprio pedal com os valores na

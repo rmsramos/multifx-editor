@@ -1,5 +1,6 @@
 import type { ConnectionStatus, SyncState } from '@shared/types/device'
 import type { PresetColor } from '@shared/types/preset'
+import type { ScreenTunerPhase } from '../stores/preset-store'
 import LedPicker from './LedPicker'
 import Toggle from './Toggle'
 import SyncIndicator from './SyncIndicator'
@@ -21,15 +22,21 @@ interface EditorToolbarProps {
   tunerActive: boolean
   tunerPending: boolean
   onTunerToggle: () => void
+  screenTuner: ScreenTunerPhase
+  onScreenTunerToggle: () => void
 }
 
 export default function EditorToolbar({
   presetLabel, ledColor, onLedColorChange,
   bypass, onBypassToggle, connectionStatus, syncState, onRetry, onSave, onDiscard, isCurrentDirty,
-  tunerActive, tunerPending, onTunerToggle,
+  tunerActive, tunerPending, onTunerToggle, screenTuner, onScreenTunerToggle,
 }: EditorToolbarProps) {
   const { t } = useTranslation()
   const canSave = connectionStatus === 'connected'
+  // O afinador na tela controla o bypass: com ele aberto, bypass e afinador do pedal esperam.
+  const screenTunerActive = screenTuner !== 'closed'
+  const screenTunerDisabled =
+    connectionStatus !== 'connected' || tunerActive || tunerPending || screenTuner === 'opening' || screenTuner === 'closing'
   return (
     <div className="flex items-center justify-between gap-4 px-4 py-2 border-b border-tank-border">
       <div className="flex items-center gap-2">
@@ -39,20 +46,33 @@ export default function EditorToolbar({
         >
           {presetLabel}
         </h1>
-        <LedPicker color={ledColor} onChange={onLedColorChange} disabled={bypass || tunerActive} />
+        <LedPicker color={ledColor} onChange={onLedColorChange} disabled={bypass || tunerActive || screenTunerActive} />
         <span aria-hidden="true" className="mx-2 h-5 w-px bg-tank-border" />
         <span className="text-xs text-tank-muted">{t('toolbar.bypass')}</span>
-        <Toggle enabled={bypass} color="#fbbf24" onToggle={onBypassToggle} disabled={connectionStatus !== 'connected'} label={t('toolbar.bypass')} />
+        <Toggle enabled={bypass} color="#fbbf24" onToggle={onBypassToggle} disabled={connectionStatus !== 'connected' || screenTunerActive} label={t('toolbar.bypass')} />
         <span className="ml-3 text-xs text-tank-muted">{t('toolbar.tuner')}</span>
         <Toggle
           enabled={tunerActive}
           color="#4ade80"
           onToggle={onTunerToggle}
-          disabled={connectionStatus !== 'connected'}
+          disabled={connectionStatus !== 'connected' || screenTunerActive}
           pending={tunerPending}
           label={t('toolbar.tuner')}
           title={t('toolbar.tunerTitle')}
         />
+        <button
+          onClick={onScreenTunerToggle}
+          disabled={screenTunerDisabled}
+          aria-pressed={screenTunerActive}
+          title={t('toolbar.screenTunerTitle')}
+          className={`ml-3 px-3 py-1.5 text-xs font-semibold whitespace-nowrap rounded-md border transition-colors ${
+            screenTunerActive
+              ? 'bg-tank-ok/15 border-tank-ok/60 text-tank-ok'
+              : 'bg-tank-raised border-tank-border text-tank-text'
+          } ${screenTunerDisabled ? 'cursor-default opacity-50' : 'cursor-pointer hover:border-tank-muted'}`}
+        >
+          {t('toolbar.screenTuner')}
+        </button>
       </div>
       <div className="flex items-center gap-3">
         <span aria-live="polite">

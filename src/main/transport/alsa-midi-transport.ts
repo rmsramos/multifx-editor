@@ -128,6 +128,11 @@ export class AlsaMidiTransport implements Transport {
     return this.port ? this.info : null
   }
 
+  /** Porta ALSA conectada (ex.: `hw:5,0,0`); null quando desconectado. */
+  getPort(): string | null {
+    return this.port
+  }
+
   async disconnect(): Promise<void> {
     this.port = null
     this.info = null

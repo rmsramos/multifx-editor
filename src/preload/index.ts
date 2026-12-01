@@ -72,6 +72,15 @@ const api = {
     set: (on: boolean, index: number): Promise<void> =>
       ipcRenderer.invoke(IPC_CHANNELS.BYPASS_SET, on, index),
   },
+  screenTuner: {
+    /** Liga o bypass (se preciso), libera o áudio e devolve o nome da placa de som do pedal. */
+    open: (index: number): Promise<{ audioName: string }> =>
+      ipcRenderer.invoke(IPC_CHANNELS.SCREEN_TUNER_OPEN, index),
+    /** Bloqueia o áudio e volta ao estado anterior; true se desligou o bypass. */
+    close: (): Promise<boolean> => ipcRenderer.invoke(IPC_CHANNELS.SCREEN_TUNER_CLOSE),
+    /** Bloqueia o áudio sem tocar no pedal (o bypass acabou por fora). */
+    abandon: (): Promise<void> => ipcRenderer.invoke(IPC_CHANNELS.SCREEN_TUNER_ABANDON),
+  },
 }
 
 export type TankGApi = typeof api

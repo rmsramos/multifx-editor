@@ -4,6 +4,9 @@ import type { ConnectionStatus, DeviceInfo, PedalStatus, SyncState, SystemMode }
 
 type ToastVariant = 'success' | 'error'
 
+/** Afinador na tela. Em 'opening' e 'closing' o pedal está mudando de estado. */
+export type ScreenTunerPhase = 'closed' | 'opening' | 'open' | 'closing'
+
 function createDefaultPreset(bank: number, slot: PresetSlot): Preset {
   return {
     bank, slot,
@@ -131,6 +134,9 @@ interface PresetStore {
   previousMode: SystemMode
   setSystemMode: (mode: SystemMode) => void
   setPreviousMode: (mode: SystemMode) => void
+
+  screenTuner: ScreenTunerPhase
+  setScreenTuner: (phase: ScreenTunerPhase) => void
 
   syncState: SyncState
   setSyncState: (state: SyncState) => void
@@ -370,6 +376,9 @@ export const usePresetStore = create<PresetStore>((set, get) => ({
   previousMode: 'normal',
   setSystemMode: (mode) => set({ systemMode: mode }),
   setPreviousMode: (mode) => set({ previousMode: mode }),
+
+  screenTuner: 'closed',
+  setScreenTuner: (screenTuner) => set({ screenTuner }),
 
   syncState: 'synced',
   setSyncState: (syncState) => set({ syncState }),

@@ -37,6 +37,14 @@ export function usePreset() {
     }, APPLY_THROTTLE_MS)
   }, [])
 
+  // O buffer do pedal voltou ao preset salvo (ex.: saída do bypass): reenvia os ajustes
+  // não salvos do slot atual. No main, a fila já foi invalidada e reescreve tudo.
+  const reapplyIfDirty = useCallback(() => {
+    const { currentBank, currentSlot, dirtyIndices } = usePresetStore.getState()
+    const index = (currentBank - 1) * 4 + PRESET_SLOTS.indexOf(currentSlot)
+    if (dirtyIndices.has(index)) scheduleApply()
+  }, [scheduleApply])
+
   const updatePreset = useCallback((updates: Parameters<typeof store.updatePreset>[0]) => {
     usePresetStore.getState().updatePreset(updates)
     scheduleApply()
@@ -137,7 +145,9 @@ export function usePreset() {
   }, [])
 
   // Bypass global: comando dedicado no pedal (não é o enable dos efeitos). Estado
-  // otimista — não há footswitch físico de bypass, então só o app o altera.
+  // otimista — não há footswitch físico de bypass, então só o app o altera. Ao sair,
+  // o pedal recarrega o preset salvo: silencia a sync (senão uma leitura apagaria os
+  // ajustes da tela) e reaplica.
   const toggleBypass = useCallback(async () => {
     if (bypassBusy.current) return
     bypassBusy.current = true
@@ -147,14 +157,16 @@ export function usePreset() {
     try {
       usePresetStore.getState().mutePedalSync(1500) // ação da UI: ignora leituras velhas em trânsito
       await window.tankGApi.bypass.set(next, index)
+      usePresetStore.getState().mutePedalSync(1500)
       setBypass(next)
+      if (!next) reapplyIfDirty()
     } catch (error) {
       console.error('Falha ao alternar bypass:', error)
       showToast(tr('toast.bypassFailed'), 'error')
     } finally {
       bypassBusy.current = false
     }
-  }, [])
+  }, [reapplyIfDirty])
 
 
   const importPreset = useCallback(async () => {
@@ -206,5 +218,6 @@ export function usePreset() {
     exportPreset,
     toggleTuner,
     tunerPending,
+    reapplyIfDirty,
   }
 }

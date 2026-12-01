@@ -5,6 +5,10 @@ import { PresetService } from '../services/preset-service'
 import { ParamWriteQueue } from '../services/param-write-queue'
 import type { Preset } from '../../shared/types/preset'
 import { DeviceStateMonitor } from '../services/device-state-monitor'
+import { BypassController } from '../services/bypass-controller'
+import { ScreenTuner } from '../services/screen-tuner'
+import { readAlsaCardName } from '../audio/alsa-card-name'
+import { restrictPermissions } from '../audio/permissions'
 import { liveBytesToPreset } from '../protocol/mvave-codec'
 import { PRESET_SLOTS } from '../../shared/constants'
 import type { SystemMode } from '../../shared/types/device'
@@ -15,15 +19,48 @@ let transport: AlsaMidiTransport
 let presetService: PresetService
 let writeQueue: ParamWriteQueue
 let stateMonitor: DeviceStateMonitor
+let bypassController: BypassController
+let screenTuner: ScreenTuner
+
+/** Pausa o polling durante a operação: nenhuma leitura no meio de um estado transitório. */
+async function withMonitorPaused<T>(fn: () => Promise<T>): Promise<T> {
+  stateMonitor.pause()
+  try {
+    return await fn()
+  } finally {
+    stateMonitor.resume()
+  }
+}
+
+/** Desfaz o bypass do afinador na tela, se estiver aberto (usado ao fechar a janela). */
+export function closeScreenTuner(): Promise<boolean> {
+  return withMonitorPaused(() => screenTuner.close())
+}
 
 export function registerIpcHandlers(mainWindow: Electron.BrowserWindow): void {
   transport = new AlsaMidiTransport()
   writeQueue = new ParamWriteQueue((addr, value) => transport.writeParam(addr, value))
+  // Sair do bypass recarrega o preset da flash: o próximo apply precisa reescrever tudo.
+  bypassController = new BypassController(transport, () => writeQueue.invalidate())
+  screenTuner = new ScreenTuner(
+    async () => {
+      const port = transport.getPort()
+      return port ? readAlsaCardName(port) : null
+    },
+    () => transport.readStatus(),
+    (on, index) => bypassController.set(on, index)
+  )
+  restrictPermissions(mainWindow.webContents.session, () => screenTuner.isOpen())
   stateMonitor = new DeviceStateMonitor(
     () => transport.readStatus(),
     () => transport.readActivePreset(),
     () => transport.getStatus() === 'connected',
     (status) => {
+      if (!status.bypass) {
+        // O bypass acabou (pelo app ou por fora): não há mais nada a desfazer.
+        bypassController.forget()
+        screenTuner.abandon()
+      }
       if (!mainWindow.isDestroyed()) mainWindow.webContents.send(IPC_CHANNELS.PEDAL_STATE_CHANGED, status)
     },
     (live, status) => {
@@ -88,29 +125,26 @@ export function registerIpcHandlers(mainWindow: Electron.BrowserWindow): void {
     // O PC carrega o preset da flash — o último estado aplicado deixa de valer.
     writeQueue.invalidate()
     await transport.selectPreset(index)
+    bypassController.forget() // o Program Change também tira o pedal do bypass
   })
 
-  ipcMain.handle(IPC_CHANNELS.PRESET_SAVE, async (_event, index: number, preset: Preset) => {
-    stateMonitor.pause()
-    try {
-      return await transport.savePreset(index, preset)
-    } finally {
-      stateMonitor.resume()
-    }
-  })
+  ipcMain.handle(IPC_CHANNELS.PRESET_SAVE, async (_event, index: number, preset: Preset) =>
+    withMonitorPaused(() => transport.savePreset(index, preset))
+  )
 
-  ipcMain.handle(IPC_CHANNELS.TUNER_SET, async (_event, target: SystemMode) => {
-    stateMonitor.pause()
-    try {
-      return await transport.setSystemMode(target)
-    } finally {
-      stateMonitor.resume()
-    }
-  })
+  ipcMain.handle(IPC_CHANNELS.TUNER_SET, async (_event, target: SystemMode) =>
+    withMonitorPaused(() => transport.setSystemMode(target))
+  )
 
   ipcMain.handle(IPC_CHANNELS.BYPASS_SET, async (_event, on: boolean, index: number) =>
-    transport.setBypass(on, index)
+    withMonitorPaused(() => bypassController.set(on, index))
   )
+
+  ipcMain.handle(IPC_CHANNELS.SCREEN_TUNER_OPEN, async (_event, index: number) =>
+    withMonitorPaused(() => screenTuner.open(index))
+  )
+  ipcMain.handle(IPC_CHANNELS.SCREEN_TUNER_CLOSE, async () => closeScreenTuner())
+  ipcMain.handle(IPC_CHANNELS.SCREEN_TUNER_ABANDON, () => screenTuner.abandon())
 
   ipcMain.handle(IPC_CHANNELS.SYNC_RETRY, async () => writeQueue.retry())
 

@@ -2,6 +2,7 @@ import { useEffect } from 'react'
 import { PRESET_SLOTS } from '@shared/constants'
 import { useDevice } from './hooks/useDevice'
 import { usePreset } from './hooks/usePreset'
+import { useScreenTuner } from './hooks/useScreenTuner'
 import { usePresetStore } from './stores/preset-store'
 import { useTranslation } from './i18n'
 import Header from './components/Header'
@@ -12,6 +13,7 @@ import PanelView from './components/PanelView'
 import RigView from './components/rig/RigView'
 import { useSettingsStore } from './stores/settings-store'
 import EditorLock from './components/EditorLock'
+import TunerPanel from './components/TunerPanel'
 import StatusBar from './components/StatusBar'
 import Toast from './components/Toast'
 
@@ -38,7 +40,9 @@ function App(): React.JSX.Element {
     systemMode,
     toggleTuner,
     tunerPending,
+    reapplyIfDirty,
   } = usePreset()
+  const screenTuner = useScreenTuner(reapplyIfDirty)
   const presets = usePresetStore((s) => s.presets)
   const dirtyIndices = usePresetStore((s) => s.dirtyIndices)
   const pedalDirtyIndices = usePresetStore((s) => s.pedalDirtyIndices)
@@ -60,7 +64,9 @@ function App(): React.JSX.Element {
     updaters[module]({ ...currentPreset[module], enabled: !currentPreset[module].enabled } as never)
   }
 
-  const locked = bypass || systemMode === 'tuner'
+  const locked = bypass || systemMode === 'tuner' || screenTuner.phase !== 'closed'
+  // Trocar de preset no meio da entrada ou saída do bypass cruzaria com os comandos do afinador.
+  const presetsLocked = screenTuner.phase === 'opening' || screenTuner.phase === 'closing'
 
   const handleRetry = () => {
     window.tankGApi.sync.retry().catch((error) => console.error('Retry falhou:', error))
@@ -75,17 +81,19 @@ function App(): React.JSX.Element {
     <div className="flex flex-col h-screen bg-tank-bg text-tank-text">
       <Header connectionStatus={connectionStatus} />
       {/* Navegação de presets: fora da área travada (segue ativa com bypass/afinador). */}
-      <PresetStrip
-        presets={presets}
-        currentBank={currentBank}
-        currentSlot={currentSlot}
-        dirtyIndices={dirtyIndices}
-        pedalDirtyIndices={pedalDirtyIndices}
-        pedalSwitchAt={lastPedalSwitchAt}
-        onSelect={selectPreset}
-        onImport={importPreset}
-        onExport={exportPreset}
-      />
+      <div inert={presetsLocked}>
+        <PresetStrip
+          presets={presets}
+          currentBank={currentBank}
+          currentSlot={currentSlot}
+          dirtyIndices={dirtyIndices}
+          pedalDirtyIndices={pedalDirtyIndices}
+          pedalSwitchAt={lastPedalSwitchAt}
+          onSelect={selectPreset}
+          onImport={importPreset}
+          onExport={exportPreset}
+        />
+      </div>
 
       <div className="flex flex-1 min-h-0">
         {/* Editor */}
@@ -105,6 +113,8 @@ function App(): React.JSX.Element {
             tunerActive={systemMode === 'tuner'}
             tunerPending={tunerPending}
             onTunerToggle={toggleTuner}
+            screenTuner={screenTuner.phase}
+            onScreenTunerToggle={screenTuner.phase === 'open' ? screenTuner.close : screenTuner.open}
           />
           <div className="relative flex-1 min-h-0">
             {/* Editor travado (sem interação + esmaecido) com bypass ou afinador ativos —
@@ -129,7 +139,9 @@ function App(): React.JSX.Element {
                 <p>{t('app.flashWarning')}</p>
               </div>
             </div>
-            {locked && (
+            {screenTuner.phase !== 'closed' ? (
+              <TunerPanel phase={screenTuner.phase} pitch={screenTuner.pitch} onClose={screenTuner.close} />
+            ) : locked && (
               <EditorLock
                 mode={systemMode === 'tuner' ? 'tuner' : 'bypass'}
                 pending={tunerPending}

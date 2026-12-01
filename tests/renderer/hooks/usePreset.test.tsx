@@ -165,3 +165,46 @@ describe('usePreset: import/export', () => {
     expect(applyLive).not.toHaveBeenCalled()
   })
 })
+
+describe('usePreset: bypass (o pedal recarrega o preset salvo ao sair)', () => {
+  const setBypassOnPedal = vi.fn().mockResolvedValue(undefined)
+  beforeEach(() => {
+    setBypassOnPedal.mockClear()
+    ;(window as any).tankGApi.bypass = { set: setBypassOnPedal }
+  })
+  afterEach(() => usePresetStore.setState({ bypass: false }))
+
+  it('ao desligar, reaplica os ajustes não salvos e ignora leituras do pedal até lá', async () => {
+    const { result } = renderHook(() => usePreset())
+    act(() => result.current.updateAmp({ gain: 70 }))
+    act(() => vi.advanceTimersByTime(150))
+    usePresetStore.setState({ bypass: true })
+    applyLive.mockClear()
+    // A operação pode demorar (volta ao LIVE): o silêncio vale a partir do fim dela.
+    setBypassOnPedal.mockImplementationOnce(async () => { vi.advanceTimersByTime(3000) })
+
+    await act(async () => result.current.toggleBypass())
+    expect(usePresetStore.getState().applyPending).toBe(true)
+    expect(usePresetStore.getState().pedalSyncMutedUntil).toBeGreaterThanOrEqual(Date.now() + 1400)
+    act(() => vi.advanceTimersByTime(150))
+    expect(applyLive).toHaveBeenCalledTimes(1)
+    expect(applyLive.mock.calls[0][0].amp.gain).toBe(70)
+  })
+
+  it('sem ajustes, desligar não reaplica nada', async () => {
+    usePresetStore.setState({ bypass: true })
+    const { result } = renderHook(() => usePreset())
+    await act(async () => result.current.toggleBypass())
+    act(() => vi.advanceTimersByTime(300))
+    expect(applyLive).not.toHaveBeenCalled()
+  })
+
+  it('ligar não reaplica', async () => {
+    usePresetStore.setState({ dirtyIndices: new Set([0]), isDirty: true, isCurrentDirty: true })
+    const { result } = renderHook(() => usePreset())
+    await act(async () => result.current.toggleBypass())
+    act(() => vi.advanceTimersByTime(300))
+    expect(usePresetStore.getState().bypass).toBe(true)
+    expect(applyLive).not.toHaveBeenCalled()
+  })
+})

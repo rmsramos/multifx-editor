@@ -17,6 +17,9 @@ export const IPC_CHANNELS = {
   SYNC_RETRY: 'sync:retry',
   TUNER_SET: 'tuner:set',
   BYPASS_SET: 'bypass:set',
+  SCREEN_TUNER_OPEN: 'screen-tuner:open',
+  SCREEN_TUNER_CLOSE: 'screen-tuner:close',
+  SCREEN_TUNER_ABANDON: 'screen-tuner:abandon',
   APP_SET_LOCALE: 'app:set-locale',
 } as const
 
