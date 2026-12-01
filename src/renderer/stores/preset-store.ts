@@ -115,6 +115,13 @@ interface PresetStore {
   pedalSyncMutedUntil: number
   mutePedalSync: (ms: number) => void
   awaitingPedalBaseline: boolean
+  /**
+   * Ainda não chegou nenhum status desde que conectou. O primeiro só diz ONDE o pedal está:
+   * não é troca no pé, então o buffer ao vivo pode ter ajustes não salvos.
+   */
+  pedalSlotUnknown: boolean
+  /** Os 36 presets da flash já foram lidos (savedPresets deixou de ser o padrão do app). */
+  flashLoaded: boolean
   /** Momento (ms) da última troca de slot feita NO PEDAL — a UI destaca o slot. */
   lastPedalSwitchAt: number
   syncFromPedal: (status: PedalStatus) => void
@@ -135,7 +142,8 @@ interface PresetStore {
 
 export const usePresetStore = create<PresetStore>((set, get) => ({
   connectionStatus: 'disconnected',
-  setConnectionStatus: (status) => set({ connectionStatus: status }),
+  setConnectionStatus: (status) =>
+    set(status === 'connected' ? { connectionStatus: status } : { connectionStatus: status, pedalSlotUnknown: true }),
   deviceInfo: null,
   setDeviceInfo: (deviceInfo) => set({ deviceInfo }),
 
@@ -146,7 +154,7 @@ export const usePresetStore = create<PresetStore>((set, get) => ({
     const idx = presetIndex(state.currentBank, state.currentSlot)
     const dirtyIndices = new Set<number>()
     // Os presets carregados da flash viram também a baseline de descarte.
-    set({ presets, savedPresets: [...presets], currentPreset: presets[idx], dirtyIndices, pedalDirtyIndices: new Set<number>(), isDirty: false, isCurrentDirty: false })
+    set({ presets, savedPresets: [...presets], currentPreset: presets[idx], dirtyIndices, pedalDirtyIndices: new Set<number>(), isDirty: false, isCurrentDirty: false, flashLoaded: true })
   },
 
   currentBank: 1,
@@ -270,6 +278,8 @@ export const usePresetStore = create<PresetStore>((set, get) => ({
   pedalSyncMutedUntil: 0,
   mutePedalSync: (ms) => set({ pedalSyncMutedUntil: Date.now() + ms }),
   awaitingPedalBaseline: false,
+  pedalSlotUnknown: true,
+  flashLoaded: false,
   lastPedalSwitchAt: 0,
 
   // Espelha o status do pedal (origem: DeviceStateMonitor). Estado igual = no-op
@@ -280,6 +290,7 @@ export const usePresetStore = create<PresetStore>((set, get) => ({
     const state = get()
     if (Date.now() < state.pedalSyncMutedUntil) return
     const updates: Partial<PresetStore> = {}
+    if (state.pedalSlotUnknown && status.slotIndex !== null) updates.pedalSlotUnknown = false
     if (status.bypass !== state.bypass) updates.bypass = status.bypass
     if (status.mode !== null && status.mode !== state.systemMode) updates.systemMode = status.mode
     if (status.slotIndex !== null) {
@@ -297,8 +308,10 @@ export const usePresetStore = create<PresetStore>((set, get) => ({
           pedalDirtyIndices: without(state.pedalDirtyIndices, idx),
           isDirty: dirtyIndices.size > 0,
           isCurrentDirty: false,
-          awaitingPedalBaseline: true,
-          lastPedalSwitchAt: Date.now(),
+          // Só uma troca real recarrega o buffer da flash; no primeiro status ele pode ter
+          // ajustes não salvos, que não podem virar a versão salva (nem o alvo do Descartar).
+          awaitingPedalBaseline: !state.pedalSlotUnknown,
+          ...(state.pedalSlotUnknown ? {} : { lastPedalSwitchAt: Date.now() }),
         })
       }
     }
@@ -335,7 +348,9 @@ export const usePresetStore = create<PresetStore>((set, get) => ({
       })
       return
     }
-    if (state.awaitingPedalBaseline) {
+    // Antes da carga da flash, só espelha: marcar sujo aqui faria o app pular a carga
+    // (useDevice não relê com isDirty). setAllPresets troca esta baseline provisória.
+    if (state.awaitingPedalBaseline || (!state.flashLoaded && !uiDirty)) {
       // Baseline vinda da flash do pedal (troca no pé): vira também a baseline de descarte.
       const savedPresets = [...state.savedPresets]
       savedPresets[idx] = preset

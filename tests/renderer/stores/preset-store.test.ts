@@ -8,7 +8,9 @@ const initial = usePresetStore.getState()
 const status = (over: Partial<PedalStatus> = {}): PedalStatus =>
   ({ bankIndex: 0, slotIndex: 0, mode: 'normal', bypass: false, ...over })
 
-beforeEach(() => usePresetStore.setState(initial, true))
+// App em uso: presets já carregados e posição do pedal conhecida. Os testes de abertura
+// partem do estado inicial puro (`initial`).
+beforeEach(() => usePresetStore.setState({ ...initial, flashLoaded: true, pedalSlotUnknown: false }, true))
 
 describe('preset-store: sync e toast', () => {
   it('setSyncState atualiza o estado', () => {
@@ -276,3 +278,67 @@ describe('cor do buffer ao vivo: 8 bits (troca) e 7 bits (eco da escrita)', () =
   })
 })
 
+
+describe('abertura do app com ajustes não salvos no pedal', () => {
+  const at9D = status({ bankIndex: 8, slotIndex: 3 })
+  // Estado de abertura: nada lido do pedal ainda (o store sempre começa em 1A).
+  const start = () => {
+    usePresetStore.setState(initial, true)
+    const flash = usePresetStore.getState().presets.map((p) => ({ ...p, amp: { ...p.amp, gain: 93 } }))
+    const live = { ...flash[35], amp: { ...flash[35].amp, gain: 90 } }
+    usePresetStore.getState().setConnectionStatus('connected')
+    return { flash, live }
+  }
+
+  it('flash → status → live: o ajuste aparece como diferença e o Descartar volta ao salvo', () => {
+    const { flash, live } = start()
+    usePresetStore.getState().setAllPresets(flash)
+    usePresetStore.getState().syncFromPedal(at9D)
+    usePresetStore.getState().syncLivePreset(live)
+    const s = usePresetStore.getState()
+    expect(s.currentPreset.amp.gain).toBe(90)
+    expect(s.savedPresets[35].amp.gain).toBe(93)
+    expect(s.pedalDirtyIndices.has(35)).toBe(true)
+    s.discardCurrentEdits()
+    expect(usePresetStore.getState().currentPreset.amp.gain).toBe(93)
+  })
+
+  it('status → flash → live: mesmo resultado quando o status chega antes da carga', () => {
+    const { flash, live } = start()
+    usePresetStore.getState().syncFromPedal(at9D)
+    usePresetStore.getState().setAllPresets(flash)
+    usePresetStore.getState().syncLivePreset(live)
+    expect(usePresetStore.getState().savedPresets[35].amp.gain).toBe(93)
+    expect(usePresetStore.getState().pedalDirtyIndices.has(35)).toBe(true)
+  })
+
+  it('live antes da carga não suja nada (senão a carga da flash seria pulada)', () => {
+    const { live } = start()
+    usePresetStore.getState().syncFromPedal(at9D)
+    usePresetStore.getState().syncLivePreset(live)
+    expect(usePresetStore.getState().currentPreset.amp.gain).toBe(90)
+    expect(usePresetStore.getState().isDirty).toBe(false)
+  })
+
+  it('troca no pé depois da abertura continua adotando o que veio da flash', () => {
+    const { flash } = start()
+    usePresetStore.getState().setAllPresets(flash)
+    usePresetStore.getState().syncFromPedal(at9D)
+    usePresetStore.getState().syncFromPedal(status({ bankIndex: 8, slotIndex: 2 }))
+    usePresetStore.getState().syncLivePreset({ ...flash[34], amp: { ...flash[34].amp, gain: 70 } })
+    expect(usePresetStore.getState().savedPresets[34].amp.gain).toBe(70)
+    expect(usePresetStore.getState().isDirty).toBe(false)
+  })
+
+  it('reconexão: o primeiro status volta a não ser tratado como troca no pé', () => {
+    const { flash, live } = start()
+    usePresetStore.getState().setAllPresets(flash)
+    usePresetStore.getState().syncFromPedal(status())
+    usePresetStore.getState().setConnectionStatus('disconnected')
+    usePresetStore.getState().setConnectionStatus('connected')
+    usePresetStore.getState().syncFromPedal(at9D)
+    usePresetStore.getState().syncLivePreset(live)
+    expect(usePresetStore.getState().savedPresets[35].amp.gain).toBe(93)
+    expect(usePresetStore.getState().pedalDirtyIndices.has(35)).toBe(true)
+  })
+})
