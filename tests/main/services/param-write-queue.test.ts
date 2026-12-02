@@ -1,6 +1,7 @@
 import { describe, it, expect, vi } from 'vitest'
 import { ParamWriteQueue } from '../../../src/main/services/param-write-queue'
-import { PRESET_PARAM_ADDRESSES } from '../../../src/main/protocol/mvave-codec'
+import { PRESET_PARAM_ADDRESSES, presetToLiveBytes } from '../../../src/main/protocol/mvave-codec'
+import { encodePreset } from '../../../src/main/protocol/preset-codec'
 import type { Preset } from '../../../src/shared/types/preset'
 import type { SyncState } from '../../../src/shared/types/device'
 
@@ -219,5 +220,141 @@ describe('ParamWriteQueue: buffer recarregado pelo pedal (saída do bypass)', ()
     queue.invalidate()
     queue.enqueuePreset(edited)
     await vi.waitFor(() => expect(writeParam).toHaveBeenCalledTimes(PRESET_PARAM_ADDRESSES.length))
+  })
+})
+
+describe('ParamWriteQueue: o que o pedal realmente tem (observe)', () => {
+  /** Buffer depois de uma troca de preset: cores em 8 bits, como na flash. */
+  const liveOf = (p: Preset) => Array.from(encodePreset(p))
+  /** Buffer depois de uma escrita do app: cores em 7 bits (o que foi enviado). */
+  const echoOf = (p: Preset) => presetToLiveBytes(p)
+
+  it('cor: depois de uma escrita do app, 100 no pedal (7 bits) não é igual a 50 enviado depois', async () => {
+    const { writeParam, calls } = instantWriter()
+    const queue = new ParamWriteQueue(writeParam)
+    const p = makePreset({ color: { r: 200, g: 0, b: 0 } }) // enviado como 100
+    queue.enqueuePreset(p)
+    await flush()
+    queue.observe(echoOf(p)) // eco de 7 bits: 100
+    calls.length = 0
+    queue.enqueuePreset(makePreset({ color: { r: 100, g: 0, b: 0 } })) // enviado como 50
+    await flush()
+    expect(calls).toEqual([[18, 50]])
+  })
+
+  it('mudança feita no pedal: reenviar o preset envia o valor que o pedal perdeu (Descartar)', async () => {
+    const { writeParam, calls } = instantWriter()
+    const queue = new ParamWriteQueue(writeParam)
+    const p = makePreset()
+    queue.enqueuePreset(p)
+    await flush()
+    calls.length = 0
+    // knob do pedal girado: o buffer passa a ter gain 80
+    queue.observe(echoOf(makePreset({ amp: { ...p.amp, gain: 80 } })))
+    queue.enqueuePreset(p) // Descartar: volta ao salvo (gain 64)
+    await flush()
+    expect(calls).toEqual([[0x06, 64]])
+  })
+
+  it('depois de trocar de preset, o primeiro ajuste envia só o que mudou', async () => {
+    const { writeParam, calls } = instantWriter()
+    const queue = new ParamWriteQueue(writeParam)
+    queue.enqueuePreset(makePreset())
+    await flush()
+    queue.invalidate() // troca de preset
+    const other = makePreset({ noiseGate: 40, irCab: 5 })
+    queue.observe(liveOf(other)) // o monitor leu o preset novo
+    calls.length = 0
+    queue.enqueuePreset({ ...other, noiseGate: 41 })
+    await flush()
+    expect(calls).toEqual([[0x04, 41]])
+  })
+
+  it('cores: aceita a forma de 8 bits (vinda da flash) e marca como desconhecida a que não bate', async () => {
+    const { writeParam, calls } = instantWriter()
+    const queue = new ParamWriteQueue(writeParam)
+    const p = makePreset({ color: { r: 254, g: 100, b: 0 } }) // enviado como 127, 50, 0
+    const live = liveOf(p)
+    live[18] = 254 // 8 bits: mesma cor
+    live[19] = 30 // outra cor
+    queue.observe(live)
+    queue.enqueuePreset(p)
+    await flush()
+    expect(calls.filter(([a]) => a >= 18)).toEqual([[19, 50]])
+  })
+
+  it('ignora leituras durante o envio', async () => {
+    const { writeParam, calls, release } = manualWriter()
+    const queue = new ParamWriteQueue(writeParam)
+    const p = makePreset()
+    queue.enqueuePreset(p)
+    queue.observe(liveOf(makePreset({ noiseGate: 99 })))
+    for (let i = 0; i < 30; i++) { release(); await flush() }
+    calls.length = 0
+    queue.enqueuePreset(p)
+    await flush()
+    expect(calls).toEqual([])
+  })
+})
+
+describe('ParamWriteQueue: cancel (troca de preset)', () => {
+  it('termina a escrita em andamento, descarta as pendentes e não escreve mais nada', async () => {
+    const { writeParam, calls, release } = manualWriter()
+    const queue = new ParamWriteQueue(writeParam)
+    queue.enqueuePreset(makePreset())
+    await flush()
+    expect(calls).toHaveLength(1) // 1ª escrita pendurada
+    let cancelled = false
+    const done = queue.cancel().then(() => { cancelled = true })
+    await flush()
+    expect(cancelled).toBe(false) // espera a escrita em andamento
+    release()
+    await done
+    for (let i = 0; i < 5; i++) { release(); await flush() }
+    expect(calls).toHaveLength(1)
+    expect(queue.getState()).toBe('synced')
+  })
+
+  it('sem envio em andamento resolve na hora; depois o próximo preset é enviado por inteiro', async () => {
+    const { writeParam, calls } = instantWriter()
+    const queue = new ParamWriteQueue(writeParam)
+    queue.enqueuePreset(makePreset())
+    await flush()
+    await queue.cancel()
+    calls.length = 0
+    queue.enqueuePreset(makePreset())
+    await flush()
+    expect(calls).toHaveLength(PRESET_PARAM_ADDRESSES.length) // o buffer do preset novo é desconhecido
+  })
+
+  it('descarta escritas que tinham falhado', async () => {
+    const calls: number[] = []
+    const writeParam = vi.fn(async (addr: number) => { calls.push(addr); if (calls.length === 1) throw new Error('sem ACK') })
+    const queue = new ParamWriteQueue(writeParam)
+    queue.enqueuePreset(makePreset())
+    await flush()
+    expect(queue.getState()).toBe('error')
+    await queue.cancel()
+    expect(queue.getState()).toBe('synced')
+    await queue.retry()
+    expect(calls).toHaveLength(1)
+  })
+})
+
+describe('ParamWriteQueue: leitura antiga não apaga uma escrita mais nova', () => {
+  it('ignora a leitura iniciada antes da última escrita concluída', async () => {
+    const { writeParam, calls } = instantWriter()
+    const queue = new ParamWriteQueue(writeParam)
+    const p = makePreset()
+    queue.enqueuePreset(p)
+    await flush()
+    const readStartedBefore = Date.now() - 1000 // a leitura começou antes da escrita abaixo
+    queue.enqueuePreset(makePreset({ amp: { ...p.amp, gain: 70 } }))
+    await flush()
+    queue.observe(presetToLiveBytes(p), readStartedBefore) // leitura antiga: ainda gain 64
+    calls.length = 0
+    queue.enqueuePreset(p) // usuário volta para 64
+    await flush()
+    expect(calls).toEqual([[0x06, 64]])
   })
 })

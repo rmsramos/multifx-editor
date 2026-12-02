@@ -379,3 +379,21 @@ describe('leitura do armazenamento real (região 50 02)', () => {
     expect(parseStoredPresets([live5102]).size).toBe(0)
   })
 })
+
+describe('buildStoredWrite (bytes crus de um slot, usado pela restauração)', () => {
+  it('gera o mesmo quadro do salvamento a partir do preset', async () => {
+    const { buildStoredWrite, buildPresetSave } = await import('@main/protocol/mvave-codec')
+    const { encodePreset, decodeAllPresets } = await import('@main/protocol/preset-codec')
+    const raw = Uint8Array.from(Array.from({ length: 36 * 21 }, (_, i) => (i % 21 < 4 ? i % 2 : i % 21 === 5 || i % 21 === 17 ? i % 9 : i % 21 >= 18 ? (i * 7) % 256 : (i * 3) % 128)))
+    const presets = decodeAllPresets(raw)
+    for (const i of [0, 12, 13, 35]) {
+      expect(Array.from(buildStoredWrite(i, encodePreset(presets[i])))).toEqual(Array.from(buildPresetSave(i, presets[i])))
+    }
+  })
+
+  it('recusa índice ou tamanho inválidos', async () => {
+    const { buildStoredWrite } = await import('@main/protocol/mvave-codec')
+    expect(() => buildStoredWrite(36, new Uint8Array(21))).toThrow()
+    expect(() => buildStoredWrite(0, new Uint8Array(20))).toThrow()
+  })
+})

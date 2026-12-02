@@ -35,7 +35,8 @@ export class DeviceStateMonitor {
     private readActivePreset: () => Promise<Uint8Array | null>,
     private isConnected: () => boolean,
     private emitStatus: (status: PedalStatus) => void,
-    private emitActivePreset: (live: Uint8Array, status: PedalStatus) => void
+    /** readStartedAt: quando a leitura do preset ao vivo começou (a fila descarta leituras antigas). */
+    private emitActivePreset: (live: Uint8Array, status: PedalStatus, readStartedAt: number) => void
   ) {}
 
   start(): void {
@@ -85,6 +86,7 @@ export class DeviceStateMonitor {
       const shouldReadLive = !status.bypass && status.slotIndex !== null
         && (slotChanged || this.tickCount % 2 === 0)
       if (shouldReadLive) {
+        const readStartedAt = Date.now()
         const live = await this.readActivePreset()
         if (this.pauseCount > 0 || !this.isConnected()) return
         if (live) {
@@ -99,7 +101,7 @@ export class DeviceStateMonitor {
             // status verificado como uma emissão de status adicional.
             this.emitStatus(verify)
           } else {
-            this.emitActivePreset(live, status)
+            this.emitActivePreset(live, status, readStartedAt)
           }
         }
       }

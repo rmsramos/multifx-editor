@@ -117,8 +117,13 @@ const SAVE_CHECKSUM_BASE = 230
  * Persiste só após o commit 09 41 (buildFlashCommit).
  */
 export function buildPresetSave(slotIndex: number, preset: Preset): Uint8Array {
+  return buildStoredWrite(slotIndex, encodePreset(preset))
+}
+
+/** Mesmo quadro 09 69, a partir dos 21 bytes crus do slot (restauração de um backup .atkg). */
+export function buildStoredWrite(slotIndex: number, file: Uint8Array): Uint8Array {
   if (slotIndex < 0 || slotIndex > 35) throw new Error(`Índice de preset inválido: ${slotIndex}`)
-  const file = encodePreset(preset)
+  if (file.length !== 21) throw new Error(`Um preset tem 21 bytes, recebido ${file.length}`)
   const addr = 2 + 21 * slotIndex
   const sumRaw = file.reduce((acc, b) => acc + b, 0)
   const addrTerm = (addr & 0xff) + ((addr >> 8) & 0xff)
@@ -179,7 +184,7 @@ export const PRESET_PARAM_ADDRESSES: number[] = [
 
 // Bytes de cor (18-20) são 0-255 no preset, mas a escrita ao vivo 09 49 é 7-bit.
 // Enviamos value>>1 para preservar a tonalidade no preview (o save Jieli mantém 8-bit).
-const COLOR_ADDRESSES = new Set([0x12, 0x13, 0x14])
+export const COLOR_ADDRESSES = new Set([0x12, 0x13, 0x14])
 
 // Enables (addrs 0-3): o espaço de endereços ao vivo é IGUAL ao layout do registro
 // (0=AMP, 1=MOD, 2=DELAY, 3=REVERB) — confirmado no hardware toggle a toggle

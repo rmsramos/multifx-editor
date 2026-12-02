@@ -1,5 +1,5 @@
 import { PRESET_BYTE_LENGTH } from '../protocol/preset-codec'
-import { presetToLiveBytes } from '../protocol/mvave-codec'
+import { presetToLiveBytes, COLOR_ADDRESSES } from '../protocol/mvave-codec'
 import { PRESET_PARAM_ADDRESSES } from '../protocol/mvave-codec'
 import type { Preset } from '../../shared/types/preset'
 import type { SyncState } from '../../shared/types/device'
@@ -24,6 +24,15 @@ export class ParamWriteQueue {
   private invalidateGen = 0  // geração de invalidate; incrementado a cada invalidate()
   private state: SyncState = 'synced'
   private stateCallback?: (state: SyncState) => void
+  /**
+   * Cor ainda no formato da flash (8 bits), por endereço (18-20). Depois de uma troca de preset o buffer
+   * tem a cor em 8 bits; depois de uma escrita nossa, em 7 bits (value>>1). Saber a origem evita
+   * comparar formatos diferentes (100 de 7 bits não é o 50 que mandaríamos para a cor 100).
+   */
+  private colorFromFlash = new Set<number>(COLOR_ADDRESSES)
+  private idleWaiters: Array<() => void> = []
+  /** Momento da última escrita confirmada: leituras iniciadas antes dela estão desatualizadas. */
+  private lastWriteAt = 0
 
   constructor(private writeParam: WriteParamFn) {}
 
@@ -45,8 +54,39 @@ export class ParamWriteQueue {
   invalidate(): void {
     this.lastApplied = null
     this.pendingPreset = null
+    this.colorFromFlash = new Set(COLOR_ADDRESSES) // o pedal recarregou o preset da flash
     // Incrementa geração para que qualquer drain em curso não sobrescreva o null acima
     this.invalidateGen++
+  }
+
+  /**
+   * O que o pedal realmente tem no buffer ao vivo (leitura do monitor). Sem isso, uma mudança feita
+   * no pedal (knob, outro app) deixava lastApplied desatualizado e o diff pulava escritas: o Descartar
+   * não restaurava o valor. Ignorado durante o envio, quando o buffer está mudando por nossa causa.
+   */
+  observe(live: ArrayLike<number>, readStartedAt = Date.now()): void {
+    if (this.draining || this.pending.size > 0 || this.pendingPreset !== null) return
+    if (readStartedAt <= this.lastWriteAt) return // a leitura é anterior a uma escrita nossa
+    this.lastApplied = Array.from({ length: PRESET_BYTE_LENGTH }, (_, addr) =>
+      this.colorFromFlash.has(addr) ? live[addr] >> 1 : live[addr]
+    )
+  }
+
+  /**
+   * Troca de preset: termina a escrita em andamento, descarta as pendentes (e as que falharam) e esquece
+   * o estado aplicado. Sem isso, o resto da rodada caía no preset seguinte depois do Program Change.
+   */
+  async cancel(): Promise<void> {
+    this.pending.clear()
+    this.invalidate()
+    if (this.draining) await new Promise<void>((resolve) => this.idleWaiters.push(resolve))
+    this.setState('synced')
+  }
+
+  private settle(): void {
+    const waiters = this.idleWaiters
+    this.idleWaiters = []
+    waiters.forEach((resolve) => resolve())
   }
 
   /** Diff do preset vs último aplicado; enfileira só o que mudou e drena. */
@@ -88,10 +128,12 @@ export class ParamWriteQueue {
       this.pending.delete(addr)
       try {
         await this.writeParam(addr, value)
+        this.lastWriteAt = Date.now()
         // Atualiza lastApplied apenas se nenhum invalidate() ocorreu desde o início deste drain
         if (this.invalidateGen === drainGen) {
-          if (!this.lastApplied) this.lastApplied = new Array(PRESET_BYTE_LENGTH).fill(0) as number[]
+          if (!this.lastApplied) this.lastApplied = new Array(PRESET_BYTE_LENGTH).fill(-1) as number[]
           this.lastApplied[addr] = value
+          this.colorFromFlash.delete(addr) // agora o pedal tem o formato que enviamos
         }
       } catch {
         // Devolve o endereço falho à frente da fila (preserva ordem) e para o worker
@@ -101,6 +143,7 @@ export class ParamWriteQueue {
         this.pending = requeued
         this.draining = false
         this.setState('error')
+        this.settle()
         return
       }
     }
@@ -124,5 +167,6 @@ export class ParamWriteQueue {
     }
 
     this.setState('synced')
+    this.settle()
   }
 }
