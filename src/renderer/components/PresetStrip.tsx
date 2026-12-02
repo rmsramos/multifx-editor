@@ -23,6 +23,7 @@ interface PresetStripProps {
   backupDisabled: boolean
   onBackupExport: () => void
   onBackupRestore: () => void
+  onBackupFactory: () => void
 }
 
 const BANK_COUNT = BANK_RANGE.max - BANK_RANGE.min + 1
@@ -39,7 +40,7 @@ const stripBtn =
  */
 export default function PresetStrip({
   presets, currentBank, currentSlot, dirtyIndices, pedalDirtyIndices, pedalSwitchAt, onSelect, onImport, onExport,
-  backupDisabled, onBackupExport, onBackupRestore,
+  backupDisabled, onBackupExport, onBackupRestore, onBackupFactory,
 }: PresetStripProps) {
   const { t } = useTranslation()
   const [viewedBank, setViewedBank] = useState(currentBank)
@@ -162,7 +163,7 @@ export default function PresetStrip({
         <button onClick={onExport} title={t('header.exportTitle')} className={stripBtn}>
           {t('header.export')}
         </button>
-        <BackupMenu disabled={backupDisabled} onExport={onBackupExport} onRestore={onBackupRestore} />
+        <BackupMenu disabled={backupDisabled} onExport={onBackupExport} onRestore={onBackupRestore} onFactory={onBackupFactory} />
       </div>
     </div>
   )

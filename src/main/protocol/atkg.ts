@@ -29,7 +29,7 @@ export function parseAtkg(file: Uint8Array): Uint8Array {
 }
 
 /** Primeiro byte fora da faixa que o firmware aceita, ou null. Liga/desliga 0-1, amp e IR 0-8, knobs 0-127. */
-function invalidByte(p: Uint8Array): { addr: number; value: number } | null {
+export function invalidByte(p: ArrayLike<number>): { addr: number; value: number } | null {
   const addr =
     [0, 1, 2, 3].find((a) => p[a] > 1) ??
     [5, 17].find((a) => p[a] > 8) ??

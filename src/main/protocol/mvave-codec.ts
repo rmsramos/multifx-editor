@@ -56,18 +56,13 @@ export function parseDiscoveryReply(frame: ArrayLike<number>): { model: string; 
 }
 
 /**
- * Leitura do blob dos 36 presets (região 0x5e60). Frame replay exato do M-EFCS
- * (checksum fixo capturado — a fórmula de ck das leituras não foi decifrada).
- * Resposta: 0d 71 com 864 bytes de payload Jieli-packed = A5 5A + 36×21 bytes.
- */
-/**
  * Leitura de UM preset do armazenamento real do pedal (região `50 02`, onde o save 09 69
  * grava). addr = 2 + 21·índice, 7-bit LE; ck = (230 − (addr&0xFF) − (addr>>8)) mod 256.
  * Resposta `0d 69` com 24 bytes Jieli-packed → 21 bytes crus a partir do addr.
  *
- * NÃO usar a região `60 5e`: ela é a ROM de FÁBRICA. Lê-la fazia o app abrir com os presets
- * de fábrica no lugar dos salvos pelo usuário (confirmado no pedal em 2026-11-02: 1A salvo
- * com gate 50/IR 2, `60 5e` devolvendo gate 0/IR 0).
+ * A antiga leitura `60 5e` é a mesma tabela inteira (área 4, offset 0, 758 bytes). Em 2026-11-02
+ * (v96) ela pareceu devolver valores de fábrica depois de um save; na v99 deu 36/36 iguais à
+ * leitura por slot (docs/protocol/usb-sysex.md). A leitura por slot continua sendo a usada.
  */
 export function buildStoredPresetRead(index: number): Uint8Array {
   if (index < 0 || index > 35) throw new Error(`Índice de preset inválido: ${index}`)

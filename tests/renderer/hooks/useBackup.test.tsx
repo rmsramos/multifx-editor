@@ -38,7 +38,7 @@ describe('useBackup', () => {
     restore.mockResolvedValue({ status: 'restored', changed: 2, autoBackup: '/b/auto.atkg', presets })
     const { result } = renderHook(() => useBackup())
     await act(() => result.current.restore())
-    expect(restore).toHaveBeenCalledWith(6, true) // 2C
+    expect(restore).toHaveBeenCalledWith(6, true, 'backup') // 2C
     const s = usePresetStore.getState()
     expect(s.presets[0].noiseGate).toBe(99)
     expect(s.isDirty).toBe(false)
@@ -75,5 +75,22 @@ describe('useBackup', () => {
     await act(async () => { await Promise.all([result.current.restore(), result.current.restore(), result.current.exportAll()]) })
     expect(restore).toHaveBeenCalledOnce()
     expect(exportAll).not.toHaveBeenCalled()
+  })
+})
+
+describe('useBackup: presets de fábrica e backup do M-UPGRADE', () => {
+  it('restaurar fábrica pede o modo factory e avisa com o texto de fábrica', async () => {
+    restore.mockResolvedValue({ status: 'restored', kind: 'factory-am3', changed: 30, autoBackup: '/b/a.atkg', presets })
+    const { result } = renderHook(() => useBackup())
+    await act(() => result.current.restore('factory'))
+    expect(restore).toHaveBeenCalledWith(6, false, 'factory')
+    expect(usePresetStore.getState().toastMessage).toMatch(/Factory presets restored: 30/)
+  })
+
+  it('backup comum com um arquivo do M-UPGRADE usa o aviso normal', async () => {
+    restore.mockResolvedValue({ status: 'restored', kind: 'mupgrade', changed: 2, autoBackup: '/b/a.atkg', presets })
+    const { result } = renderHook(() => useBackup())
+    await act(() => result.current.restore())
+    expect(usePresetStore.getState().toastMessage).toMatch(/Presets restored: 2/)
   })
 })

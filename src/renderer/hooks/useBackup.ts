@@ -29,11 +29,11 @@ export function useBackup() {
     }
   }), [run])
 
-  const restore = useCallback(() => run(async () => {
+  const restore = useCallback((mode: 'backup' | 'factory' = 'backup') => run(async () => {
     const { currentBank, currentSlot, isDirty, showToast } = usePresetStore.getState()
     const index = (currentBank - 1) * 4 + PRESET_SLOTS.indexOf(currentSlot)
     try {
-      const result = await window.tankGApi.backup.restore(index, isDirty)
+      const result = await window.tankGApi.backup.restore(index, isDirty, mode)
       if (result.status === 'unchanged') showToast(tr('toast.backupUnchanged'), 'success')
       if (result.status === 'invalid') {
         console.error('Backup inválido:', result.reason)
@@ -43,7 +43,8 @@ export function useBackup() {
         const store = usePresetStore.getState()
         store.mutePedalSync(1500) // o pedal acabou de recarregar o preset atual
         store.setAllPresets(result.presets)
-        showToast(tr('toast.backupRestored', { count: result.changed, path: result.autoBackup }), 'success')
+        const factory = result.kind === 'factory-am3' || result.kind === 'factory-am4'
+        showToast(tr(factory ? 'toast.factoryRestored' : 'toast.backupRestored', { count: result.changed, path: result.autoBackup }), 'success')
       }
     } catch (error) {
       console.error('Falha ao restaurar o backup:', error)

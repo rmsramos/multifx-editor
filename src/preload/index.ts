@@ -80,8 +80,8 @@ const api = {
     /** Lê os 36 presets do pedal e salva num .atkg; devolve o caminho ou null (cancelado). */
     exportAll: (): Promise<string | null> => ipcRenderer.invoke(IPC_CHANNELS.BACKUP_EXPORT),
     /** Escolhe um .atkg, confirma e grava no pedal; currentIndex é recarregado no fim. */
-    restore: (currentIndex: number, hasUnsaved: boolean): Promise<BackupRestoreResult> =>
-      ipcRenderer.invoke(IPC_CHANNELS.BACKUP_RESTORE, currentIndex, hasUnsaved),
+    restore: (currentIndex: number, hasUnsaved: boolean, mode: 'backup' | 'factory' = 'backup'): Promise<BackupRestoreResult> =>
+      ipcRenderer.invoke(IPC_CHANNELS.BACKUP_RESTORE, currentIndex, hasUnsaved, mode),
   },
   screenTuner: {
     /** Liga o bypass (se preciso), libera o áudio e devolve o nome da placa de som do pedal. */

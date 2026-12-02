@@ -239,7 +239,7 @@ MIDI-safe. Implementado em `src/main/protocol/jieli-pack.ts`.
 | `42` | `0d 61` 24B | status (polling do M-EFCS) |
 | `1d` | `0d 49` 21B | desconhecido (payload 1 byte) |
 | `51 02` | `0d 69` 44B | **preset ativo** (21 bytes, ORDEM AO VIVO: 0=AMP…3=REVERB) |
-| `60 5e` | `0d 71` 886B | **ROM de fábrica (A5 5A + 36×21)**, não é o storage do usuário (este é a região `50 02`) |
+| `60 5e` | `0d 71` 886B | **tabela de presets inteira (A5 5A + 36×21)**. Na v99 é a mesma tabela lida slot a slot em `50 02` (ver nota abaixo) |
 
 Frame de leitura do blob: `F0 00 32 0D 41 00 00 00 02 00 00 00 00 60 5E 00 00 03 00 F7`.
 Estrutura da resposta: 17 bytes de header + payload packed + 1 byte ck + F7
@@ -272,10 +272,14 @@ f0 00 32 | 09 69 | 01 00 00 02 | [slot 4B LE] | 50 02 00 00 | [packed: Jieli(21B
 é **idêntico** nos dois saves (1A e 2C). Logo `0b` NÃO é índice de slot — o commit só
 "sela" o que o `09 69` colocou em `50 02`. ck `0b 00` é constante.
 
-**Região `60 5e` é ROM de fábrica / cache**, NÃO o storage real dos presets do usuário.
-Lê sempre os valores de fábrica mesmo após saves do M-EFCS — por isso não serve como
-oráculo de verificação. Verificação real = `09 69`+`09 41`, depois PC sai/volta (recarrega
-da flash) e lê o preset ativo via região `51 02`.
+**Região `60 5e`: correção (2026-12-02, firmware 99).** Esta leitura é a área 4, offset 0,
+758 bytes: a tabela de presets inteira, a mesma que `50 02` lê um slot por vez (offset
+2 + 21·i). Na v99, as duas leituras deram 36 de 36 presets iguais, inclusive um preset salvo
+pelo usuário. Não é uma ROM de fábrica, e o pedal não guarda uma cópia de fábrica legível:
+o "Factory Restore" do app oficial grava uma imagem que vem com o app. A anotação antiga
+(v96, 2026-11-02) dizia que esta região devolvia valores de fábrica depois de um save; a causa
+daquela leitura não foi encontrada e não se repetiu na v99. Verificação de um save continua
+igual: `09 69`+`09 41`, depois PC sai/volta e lê o preset ativo via região `51 02`.
 
 **Checksum do `09 69` — RESOLVIDO (2026-06-11, corrigido 2026-06-12).** É de 8 bits
 (não 14 como a família `09 49`):

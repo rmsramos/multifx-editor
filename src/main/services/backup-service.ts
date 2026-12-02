@@ -14,6 +14,16 @@ const KEEP_AUTO_BACKUPS = 20
 const AUTO_PREFIX = 'auto-'
 const label = (i: number) => `${Math.floor(i / 4) + 1}${PRESET_SLOTS[i % 4]}`
 
+/** Os 36 presets crus, ou só alguns slots (índice → 21 bytes; os ausentes ficam como estão no pedal). */
+export type RestoreSource = Uint8Array | Map<number, Uint8Array>
+
+function toTarget(current: Uint8Array, source: RestoreSource): Uint8Array {
+  if (source instanceof Uint8Array) return source
+  const target = Uint8Array.from(current)
+  for (const [index, raw] of source) target.set(raw, index * 21)
+  return target
+}
+
 export interface RestoreResult {
   /** Presets (0-35) gravados. Vazio = o pedal já tinha esse conteúdo. */
   changed: number[]
@@ -34,12 +44,14 @@ export class BackupService {
     return encodeAtkg(await this.pedal.readAllPresets())
   }
 
-  async planRestore(target: Uint8Array): Promise<number[]> {
-    return diffSlots(await this.pedal.readAllPresets(), target)
+  async planRestore(source: RestoreSource): Promise<number[]> {
+    const current = await this.pedal.readAllPresets()
+    return diffSlots(current, toTarget(current, source))
   }
 
-  async restore(target: Uint8Array, currentIndex: number): Promise<RestoreResult> {
+  async restore(source: RestoreSource, currentIndex: number): Promise<RestoreResult> {
     const before = await this.pedal.readAllPresets()
+    const target = toTarget(before, source)
     const changed = diffSlots(before, target)
     if (changed.length === 0) return { changed, autoBackup: '', raw: before }
 

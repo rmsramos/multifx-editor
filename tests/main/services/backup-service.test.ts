@@ -88,3 +88,18 @@ describe('BackupService', () => {
     expect(readdirSync(dir)).toContain('meu-arquivo.txt')
   })
 })
+
+describe('BackupService: restauração parcial (backup do M-UPGRADE sem todos os slots)', () => {
+  it('grava só os slots informados que diferem; os ausentes ficam como estão', async () => {
+    const pedal = fakePedal()
+    const slots = new Map<number, Uint8Array>([
+      [2, Uint8Array.from(base().subarray(42, 63))], // igual ao pedal
+      [7, Uint8Array.from({ length: 21 }, (_, k) => (k === 6 ? 99 : base()[7 * 21 + k]))],
+    ])
+    expect(await new BackupService(pedal, dir).planRestore(slots)).toEqual([7])
+    const result = await new BackupService(pedal, dir).restore(slots, 0)
+    expect(result.changed).toEqual([7])
+    expect(pedal.writeStoredPreset).toHaveBeenCalledTimes(1)
+    expect(pedal.ram[7 * 21 + 6]).toBe(99)
+  })
+})

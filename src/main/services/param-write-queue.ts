@@ -64,9 +64,10 @@ export class ParamWriteQueue {
    * no pedal (knob, outro app) deixava lastApplied desatualizado e o diff pulava escritas: o Descartar
    * não restaurava o valor. Ignorado durante o envio, quando o buffer está mudando por nossa causa.
    */
-  observe(live: ArrayLike<number>, readStartedAt = Date.now()): void {
+  observe(live: ArrayLike<number>, readStartedAt?: number): void {
     if (this.draining || this.pending.size > 0 || this.pendingPreset !== null) return
-    if (readStartedAt <= this.lastWriteAt) return // a leitura é anterior a uma escrita nossa
+    // Leitura iniciada até a última escrita nossa pode ser anterior a ela (o monitor informa o início).
+    if (readStartedAt !== undefined && readStartedAt <= this.lastWriteAt) return
     this.lastApplied = Array.from({ length: PRESET_BYTE_LENGTH }, (_, addr) =>
       this.colorFromFlash.has(addr) ? live[addr] >> 1 : live[addr]
     )

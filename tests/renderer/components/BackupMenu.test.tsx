@@ -8,7 +8,7 @@ describe('BackupMenu', () => {
 
   it('abre o menu e chama cada ação, fechando em seguida', () => {
     const onExport = vi.fn(), onRestore = vi.fn()
-    render(<BackupMenu disabled={false} onExport={onExport} onRestore={onRestore} />)
+    render(<BackupMenu disabled={false} onExport={onExport} onRestore={onRestore} onFactory={vi.fn()} />)
     fireEvent.click(screen.getByRole('button', { name: /Backup/ }))
     fireEvent.click(screen.getByRole('menuitem', { name: /Save backup/ }))
     expect(onExport).toHaveBeenCalledOnce()
@@ -20,7 +20,7 @@ describe('BackupMenu', () => {
 
   it('Esc e clique fora fecham sem chamar nada', () => {
     const onExport = vi.fn()
-    render(<><BackupMenu disabled={false} onExport={onExport} onRestore={vi.fn()} /><p>fora</p></>)
+    render(<><BackupMenu disabled={false} onExport={onExport} onRestore={vi.fn()} onFactory={vi.fn()} /><p>fora</p></>)
     fireEvent.click(screen.getByRole('button', { name: /Backup/ }))
     fireEvent.keyDown(document, { key: 'Escape' })
     expect(screen.queryByRole('menu')).toBeNull()
@@ -31,7 +31,18 @@ describe('BackupMenu', () => {
   })
 
   it('desabilitado sem conexão', () => {
-    render(<BackupMenu disabled onExport={vi.fn()} onRestore={vi.fn()} />)
+    render(<BackupMenu disabled onExport={vi.fn()} onRestore={vi.fn()} onFactory={vi.fn()} />)
     expect(screen.getByRole('button', { name: /Backup/ })).toBeDisabled()
+  })
+})
+
+describe('BackupMenu: presets de fábrica', () => {
+  it('terceira opção abre a restauração de fábrica', () => {
+    useSettingsStore.setState({ locale: 'en' })
+    const onFactory = vi.fn()
+    render(<BackupMenu disabled={false} onExport={vi.fn()} onRestore={vi.fn()} onFactory={onFactory} />)
+    fireEvent.click(screen.getByRole('button', { name: /Backup/ }))
+    fireEvent.click(screen.getByRole('menuitem', { name: /Restore factory presets/ }))
+    expect(onFactory).toHaveBeenCalledOnce()
   })
 })

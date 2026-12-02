@@ -16,6 +16,7 @@ import { useSettingsStore } from './stores/settings-store'
 import EditorLock from './components/EditorLock'
 import TunerPanel from './components/TunerPanel'
 import SlotPickerDialog from './components/SlotPickerDialog'
+import FactoryRestoreDialog from './components/FactoryRestoreDialog'
 import StatusBar from './components/StatusBar'
 import Toast from './components/Toast'
 
@@ -47,6 +48,7 @@ function App(): React.JSX.Element {
     swapWith,
   } = usePreset()
   const [picker, setPicker] = useState<'saveTo' | 'swap' | null>(null)
+  const [factoryOpen, setFactoryOpen] = useState(false)
   const screenTuner = useScreenTuner(reapplyIfDirty)
   const backup = useBackup()
   const backupBusy = usePresetStore((s) => s.backupBusy)
@@ -101,7 +103,8 @@ function App(): React.JSX.Element {
           onExport={exportPreset}
           backupDisabled={connectionStatus !== 'connected' || systemMode === 'tuner' || screenTuner.phase !== 'closed'}
           onBackupExport={backup.exportAll}
-          onBackupRestore={backup.restore}
+          onBackupRestore={() => backup.restore()}
+          onBackupFactory={() => setFactoryOpen(true)}
         />
       </div>
 
@@ -187,6 +190,12 @@ function App(): React.JSX.Element {
             setPicker(null)
             void (mode === 'saveTo' ? saveTo(bank, slot) : swapWith(bank, slot))
           }}
+        />
+      )}
+      {factoryOpen && (
+        <FactoryRestoreDialog
+          onClose={() => setFactoryOpen(false)}
+          onChoose={() => { setFactoryOpen(false); void backup.restore('factory') }}
         />
       )}
       <Toast />

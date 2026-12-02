@@ -17,7 +17,7 @@ import { join } from 'path'
 import { BackupService } from '../services/backup-service'
 import { SlotService } from '../services/slot-service'
 import { decodePreset } from '../protocol/preset-codec'
-import { parseAtkg } from '../protocol/atkg'
+import { parseRestoreFile, type RestoreFile } from '../protocol/restore-file'
 import { decodeAllPresets } from '../protocol/preset-codec'
 import { translate, type Locale } from '../../shared/i18n'
 import type { BackupRestoreResult, PresetImportResult } from '../../shared/types/device'
@@ -183,36 +183,44 @@ export function registerIpcHandlers(mainWindow: Electron.BrowserWindow, getLocal
     return filePath
   })
 
-  ipcMain.handle(IPC_CHANNELS.BACKUP_RESTORE, async (_event, currentIndex: number, hasUnsaved: boolean): Promise<BackupRestoreResult> => {
+  ipcMain.handle(IPC_CHANNELS.BACKUP_RESTORE, async (_event, currentIndex: number, hasUnsaved: boolean, mode: 'backup' | 'factory' = 'backup'): Promise<BackupRestoreResult> => {
     const { filePaths } = await dialog.showOpenDialog(mainWindow, {
-      filters: [{ name: 'Tank G presets', extensions: ['atkg'] }],
+      filters: mode === 'factory'
+        ? [{ name: t('file.factory'), extensions: ['bin', 'atkg'] }]
+        : [{ name: t('file.backup'), extensions: ['atkg', 'json', 'bin'] }],
       properties: ['openFile'],
     })
     if (filePaths.length === 0) return { status: 'cancelled' }
-    let target: Uint8Array
+    let file: RestoreFile
     try {
-      target = parseAtkg(new Uint8Array(await fs.readFile(filePaths[0])))
+      file = parseRestoreFile(filePaths[0], await fs.readFile(filePaths[0]))
     } catch (error) {
       return { status: 'invalid', reason: (error as Error).message }
     }
+    const kindDetail = {
+      'factory-am3': t('dialog.restoreKindAm3'),
+      'factory-am4': t('dialog.restoreKindAm4'),
+      mupgrade: t('dialog.restoreKindMUpgrade', { count: file.slots.size }),
+      backup: mode === 'factory' ? t('dialog.restoreKindNotFactory') : '',
+    }[file.kind]
     return withMonitorPaused(async () => {
-      const changed = await backupService.planRestore(target)
-      if (changed.length === 0) return { status: 'unchanged' } as const
+      const changed = await backupService.planRestore(file.slots)
+      if (changed.length === 0) return { status: 'unchanged', kind: file.kind } as const
       const { response } = await dialog.showMessageBox(mainWindow, {
         type: 'warning',
         buttons: [t('dialog.restoreConfirm'), t('dialog.cancel')],
         defaultId: 1,
         cancelId: 1,
-        title: t('dialog.restoreTitle'),
+        title: t(mode === 'factory' ? 'factory.title' : 'dialog.restoreTitle'),
         message: t('dialog.restoreMessage', { count: changed.length }),
-        detail: t(hasUnsaved ? 'dialog.restoreDetailUnsaved' : 'dialog.restoreDetail'),
+        detail: [kindDetail, t(hasUnsaved ? 'dialog.restoreDetailUnsaved' : 'dialog.restoreDetail')].filter(Boolean).join('\n\n'),
       })
       if (response !== 0) return { status: 'cancelled' } as const
-      const result = await backupService.restore(target, currentIndex)
+      const result = await backupService.restore(file.slots, currentIndex)
       // O pedal recarregou o preset atual: o último estado aplicado deixou de valer.
       writeQueue.invalidate()
       bypassController.forget()
-      return { status: 'restored', changed: result.changed.length, autoBackup: result.autoBackup, presets: decodeAllPresets(result.raw) } as const
+      return { status: 'restored', kind: file.kind, changed: result.changed.length, autoBackup: result.autoBackup, presets: decodeAllPresets(result.raw) } as const
     })
   })
 
