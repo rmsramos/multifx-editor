@@ -70,6 +70,34 @@ function presetsEquivalent(a: Preset, b: Preset): boolean {
   )
 }
 
+const PRESET_SLOT_LIST = ['A', 'B', 'C', 'D'] as const
+
+/**
+ * Atualiza slots com o conteúdo que agora está salvo no pedal: tela e baseline iguais, sem marca de
+ * alteração nesses slots. Os demais slots ficam como estavam.
+ */
+function withSaved(state: PresetStore, entries: [number, Preset][]): Partial<PresetStore> {
+  const presets = [...state.presets]
+  const savedPresets = [...state.savedPresets]
+  const dirtyIndices = new Set(state.dirtyIndices)
+  const pedalDirtyIndices = new Set(state.pedalDirtyIndices)
+  for (const [index, content] of entries) {
+    // Banco e slot vêm do índice: o conteúdo pode ter vindo de outro slot (troca, salvar em).
+    const preset = { ...content, bank: Math.floor(index / 4) + 1, slot: PRESET_SLOT_LIST[index % 4] }
+    presets[index] = preset
+    savedPresets[index] = preset
+    dirtyIndices.delete(index)
+    pedalDirtyIndices.delete(index)
+  }
+  const current = presetIndex(state.currentBank, state.currentSlot)
+  return {
+    presets, savedPresets, dirtyIndices, pedalDirtyIndices,
+    currentPreset: presets[current],
+    isDirty: dirtyIndices.size > 0,
+    isCurrentDirty: dirtyIndices.has(current),
+  }
+}
+
 /** Cópia do Set sem `idx` (mesma referência se não estava lá — evita re-render à toa). */
 function without(set: Set<number>, idx: number): Set<number> {
   if (!set.has(idx)) return set
@@ -110,6 +138,10 @@ interface PresetStore {
   updateDelay: (updates: Partial<Preset['delay']>) => void
   updateReverb: (updates: Partial<Preset['reverb']>) => void
   markSlotSaved: (index: number) => void
+  /** Salvar em outro preset: target recebe o preset (já gravado no pedal); o preset atual volta ao salvo. */
+  applySavedTo: (target: number, preset: Preset) => void
+  /** Trocar de lugar: os dois slots recebem o conteúdo salvo que o pedal confirmou. */
+  applySwap: (a: number, presetA: Preset, b: number, presetB: Preset) => void
   discardCurrentEdits: () => void
   setBypass: (on: boolean) => void
 
@@ -137,6 +169,10 @@ interface PresetStore {
 
   screenTuner: ScreenTunerPhase
   setScreenTuner: (phase: ScreenTunerPhase) => void
+
+  /** Backup ou restauração dos presets em andamento: a tela fica travada. */
+  backupBusy: boolean
+  setBackupBusy: (busy: boolean) => void
 
   syncState: SyncState
   setSyncState: (state: SyncState) => void
@@ -255,6 +291,16 @@ export const usePresetStore = create<PresetStore>((set, get) => ({
       isDirty: dirtyIndices.size > 0,
       isCurrentDirty: dirtyIndices.has(currentIdx),
     })
+  },
+
+  applySavedTo: (target, preset) => {
+    const state = get()
+    const origin = presetIndex(state.currentBank, state.currentSlot)
+    set(withSaved(state, [[target, preset], [origin, state.savedPresets[origin]]]))
+  },
+
+  applySwap: (a, presetA, b, presetB) => {
+    set(withSaved(get(), [[a, presetA], [b, presetB]]))
   },
 
   // Descarta as edições não salvas do slot atual, restaurando a baseline (versão
@@ -379,6 +425,9 @@ export const usePresetStore = create<PresetStore>((set, get) => ({
 
   screenTuner: 'closed',
   setScreenTuner: (screenTuner) => set({ screenTuner }),
+
+  backupBusy: false,
+  setBackupBusy: (backupBusy) => set({ backupBusy }),
 
   syncState: 'synced',
   setSyncState: (syncState) => set({ syncState }),

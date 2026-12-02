@@ -342,3 +342,43 @@ describe('abertura do app com ajustes não salvos no pedal', () => {
     expect(usePresetStore.getState().pedalDirtyIndices.has(35)).toBe(true)
   })
 })
+
+describe('salvar em outro preset e trocar de lugar', () => {
+  const withGain = (index: number, gain: number) => {
+    const p = usePresetStore.getState().presets[index]
+    return { ...p, amp: { ...p.amp, gain } }
+  }
+
+  it('applySavedTo: o destino passa a ter o preset salvo; a origem volta ao salvo, sem ajustes', () => {
+    const s = usePresetStore.getState()
+    s.updateAmp({ gain: 99 }) // ajuste não salvo no 1A
+    usePresetStore.setState({ dirtyIndices: new Set([0, 7]), pedalDirtyIndices: new Set([7]), isDirty: true })
+    usePresetStore.getState().applySavedTo(7, { ...usePresetStore.getState().currentPreset, bank: 1, slot: 'A' })
+    const st = usePresetStore.getState()
+    expect(st.presets[7]).toMatchObject({ bank: 2, slot: 'D', amp: { gain: 99 } })
+    expect(st.savedPresets[7]).toBe(st.presets[7])
+    expect(st.presets[0].amp.gain).toBe(64) // origem com o salvo
+    expect(st.currentPreset.amp.gain).toBe(64)
+    expect([...st.dirtyIndices]).toEqual([])
+    expect([...st.pedalDirtyIndices]).toEqual([])
+    expect(st.isDirty).toBe(false)
+  })
+
+  it('applySavedTo mantém ajustes de outros presets', () => {
+    usePresetStore.setState({ dirtyIndices: new Set([12]), isDirty: true })
+    usePresetStore.getState().applySavedTo(7, usePresetStore.getState().currentPreset)
+    expect([...usePresetStore.getState().dirtyIndices]).toEqual([12])
+    expect(usePresetStore.getState().isDirty).toBe(true)
+  })
+
+  it('applySwap: os dois slots recebem o novo conteúdo salvo, sem ajustes', () => {
+    usePresetStore.setState({ dirtyIndices: new Set([0, 9, 30]), isDirty: true })
+    usePresetStore.getState().applySwap(0, withGain(9, 11), 9, withGain(0, 22))
+    const st = usePresetStore.getState()
+    expect(st.presets[0]).toMatchObject({ bank: 1, slot: 'A', amp: { gain: 11 } })
+    expect(st.presets[9]).toMatchObject({ bank: 3, slot: 'B', amp: { gain: 22 } })
+    expect(st.savedPresets[0]).toBe(st.presets[0])
+    expect(st.currentPreset).toBe(st.presets[0])
+    expect([...st.dirtyIndices]).toEqual([30])
+  })
+})

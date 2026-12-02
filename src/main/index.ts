@@ -77,7 +77,7 @@ function createWindow(): void {
     mainWindow.loadFile(join(__dirname, '../renderer/index.html'))
   }
 
-  registerIpcHandlers(mainWindow)
+  registerIpcHandlers(mainWindow, () => currentLocale)
 }
 
 app.whenReady().then(() => {

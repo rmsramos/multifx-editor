@@ -4,6 +4,7 @@ import type { ScreenTunerPhase } from '../stores/preset-store'
 import LedPicker from './LedPicker'
 import Toggle from './Toggle'
 import SyncIndicator from './SyncIndicator'
+import SaveMenu from './SaveMenu'
 import { useTranslation } from '../i18n'
 
 interface EditorToolbarProps {
@@ -17,6 +18,10 @@ interface EditorToolbarProps {
   syncState: SyncState
   onRetry: () => void
   onSave: () => void
+  /** Salvar em outro preset / trocar de lugar (menu ▾ do Salvar). */
+  onSaveTo: () => void
+  onSwap: () => void
+  slotActionsDisabled: boolean
   onDiscard: () => void
   isCurrentDirty: boolean
   tunerActive: boolean
@@ -28,7 +33,7 @@ interface EditorToolbarProps {
 
 export default function EditorToolbar({
   presetLabel, ledColor, onLedColorChange,
-  bypass, onBypassToggle, connectionStatus, syncState, onRetry, onSave, onDiscard, isCurrentDirty,
+  bypass, onBypassToggle, connectionStatus, syncState, onRetry, onSave, onSaveTo, onSwap, slotActionsDisabled, onDiscard, isCurrentDirty,
   tunerActive, tunerPending, onTunerToggle, screenTuner, onScreenTunerToggle,
 }: EditorToolbarProps) {
   const { t } = useTranslation()
@@ -106,6 +111,7 @@ export default function EditorToolbar({
         >
           {t('toolbar.save')}
         </button>
+        <SaveMenu disabled={!canSave || slotActionsDisabled} onSaveTo={onSaveTo} onSwap={onSwap} />
       </div>
     </div>
   )

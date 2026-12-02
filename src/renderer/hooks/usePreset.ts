@@ -1,10 +1,22 @@
 import { useCallback, useRef, useState } from 'react'
 import { usePresetStore } from '../stores/preset-store'
 import { PRESET_SLOTS } from '@shared/constants'
-import type { PresetSlot } from '@shared/types/preset'
+import type { Preset, PresetSlot } from '@shared/types/preset'
 import { tr } from '../i18n'
 
 const APPLY_THROTTLE_MS = 150
+
+const WAIT_WRITES_MS = 15_000
+
+/** Espera a fila de escrita ao vivo esvaziar (ou dar erro). false se não terminar a tempo. */
+async function waitForLiveWrites(): Promise<boolean> {
+  const deadline = Date.now() + WAIT_WRITES_MS
+  while (usePresetStore.getState().syncState === 'applying') {
+    if (Date.now() >= deadline) return false
+    await new Promise((r) => setTimeout(r, 200))
+  }
+  return true
+}
 
 export function usePreset() {
   const store = usePresetStore()
@@ -106,6 +118,68 @@ export function usePreset() {
     }
   }, [])
 
+  // Operações entre slots (salvar em, trocar): uma de cada vez, com a tela travada.
+  const slotBusy = useRef(false)
+  const runSlotOperation = useCallback(async (job: () => Promise<void>) => {
+    if (slotBusy.current || usePresetStore.getState().backupBusy) return
+    slotBusy.current = true
+    usePresetStore.getState().setBackupBusy(true)
+    // Ajuste ainda na espera do envio ao vivo: as duas operações já gravam ou descartam os ajustes,
+    // e enviá-lo depois da troca de preset só reescreveria o destino.
+    if (applyTimer.current) {
+      clearTimeout(applyTimer.current)
+      applyTimer.current = null
+      usePresetStore.getState().setApplyPending(false)
+    }
+    try {
+      // Envios ao vivo ainda em andamento iriam para o preset de destino depois da troca de preset.
+      if (!(await waitForLiveWrites())) {
+        usePresetStore.getState().showToast(tr('toast.waitWritesFailed'))
+        return
+      }
+      await job()
+    } finally {
+      slotBusy.current = false
+      usePresetStore.getState().setBackupBusy(false)
+    }
+  }, [])
+
+  // Salvar em outro preset: grava o preset da tela (com os ajustes) no destino e vai para ele.
+  // A origem volta ao salvo, como no app oficial, que sempre seleciona o destino.
+  const saveTo = useCallback((bank: number, slot: PresetSlot) => runSlotOperation(async () => {
+    const { currentPreset, applySavedTo, showToast } = usePresetStore.getState()
+    const target = (bank - 1) * 4 + PRESET_SLOTS.indexOf(slot)
+    try {
+      await window.tankGApi.preset.save(target, { ...currentPreset, bank, slot })
+    } catch (error) {
+      console.error('Falha ao salvar em outro preset:', error)
+      showToast(tr('toast.saveFailed'))
+      return
+    }
+    applySavedTo(target, currentPreset)
+    await selectPreset(bank, slot)
+    usePresetStore.getState().showToast(tr('toast.presetSaved', { slot: `${bank}${slot}` }), 'success')
+  }), [runSlotOperation, selectPreset])
+
+  // Trocar de lugar: troca as versões salvas do atual e do destino e vai para o destino,
+  // onde o preset atual foi parar.
+  const swapWith = useCallback((bank: number, slot: PresetSlot) => runSlotOperation(async () => {
+    const { currentBank, currentSlot, applySwap, showToast } = usePresetStore.getState()
+    const origin = (currentBank - 1) * 4 + PRESET_SLOTS.indexOf(currentSlot)
+    const target = (bank - 1) * 4 + PRESET_SLOTS.indexOf(slot)
+    let result: [Preset, Preset]
+    try {
+      result = await window.tankGApi.preset.swap(origin, target)
+    } catch (error) {
+      console.error('Falha ao trocar presets de lugar:', error)
+      showToast(tr('toast.swapFailed'))
+      return
+    }
+    applySwap(origin, result[0], target, result[1])
+    await selectPreset(bank, slot)
+    usePresetStore.getState().showToast(tr('toast.presetsSwapped', { a: `${currentBank}${currentSlot}`, b: `${bank}${slot}` }), 'success')
+  }), [runSlotOperation, selectPreset])
+
   // Descarta as edições não salvas do slot atual e restaura a versão salva —
   // tanto na tela quanto no pedal (reaplica ao vivo, como qualquer edição).
   const discardEdits = useCallback(() => {
@@ -173,6 +247,10 @@ export function usePreset() {
     try {
       const preset = await window.tankGApi.preset.importFile()
       if (!preset) return // usuário cancelou o diálogo
+      if ('invalid' in preset) {
+        usePresetStore.getState().showToast(tr(preset.invalid === 'backup' ? 'toast.importIsBackup' : 'toast.importInvalid'), 'error')
+        return
+      }
       // Lê o slot DEPOIS do diálogo: o usuário pode ter trocado de preset enquanto ele
       // estava aberto. Herda o slot atual e descarta bank/slot do arquivo (senão o
       // conteúdo importado alega pertencer a outro slot e corrompe o índice depois).
@@ -219,5 +297,7 @@ export function usePreset() {
     toggleTuner,
     tunerPending,
     reapplyIfDirty,
+    saveTo,
+    swapWith,
   }
 }

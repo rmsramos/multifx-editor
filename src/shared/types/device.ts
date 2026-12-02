@@ -23,6 +23,16 @@ export interface DiscoveredDevice {
  */
 export type SyncState = 'synced' | 'applying' | 'error'
 
+/** Importar um preset: o preset, null (cancelado) ou o motivo da recusa. */
+export type PresetImportResult = import('./preset').Preset | null | { invalid: 'backup' | 'format' }
+
+/** Resultado de "Restaurar backup". presets vem do pedal, relido depois da gravação. */
+export type BackupRestoreResult =
+  | { status: 'cancelled' }
+  | { status: 'invalid'; reason: string }
+  | { status: 'unchanged' }
+  | { status: 'restored'; changed: number; autoBackup: string; presets: import('./preset').Preset[] }
+
 /** Modo de sistema do pedal (funções do footswitch B+C). Lido na região SysEx 0x42. */
 export type SystemMode = 'normal' | 'live' | 'tuner'
 

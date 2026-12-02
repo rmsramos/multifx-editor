@@ -1,4 +1,4 @@
-import { ipcMain, dialog } from 'electron'
+import { app, ipcMain, dialog } from 'electron'
 import { IPC_CHANNELS } from '../../shared/ipc-channels'
 import { AlsaMidiTransport } from '../transport/alsa-midi-transport'
 import { PresetService } from '../services/preset-service'
@@ -13,6 +13,15 @@ import { liveBytesToPreset } from '../protocol/mvave-codec'
 import { PRESET_SLOTS } from '../../shared/constants'
 import type { SystemMode } from '../../shared/types/device'
 import fs from 'fs/promises'
+import { join } from 'path'
+import { BackupService } from '../services/backup-service'
+import { SlotService } from '../services/slot-service'
+import { decodePreset } from '../protocol/preset-codec'
+import { parseAtkg } from '../protocol/atkg'
+import { decodeAllPresets } from '../protocol/preset-codec'
+import { translate, type Locale } from '../../shared/i18n'
+import type { BackupRestoreResult, PresetImportResult } from '../../shared/types/device'
+import { ATKG_SIZE } from '../protocol/atkg'
 
 // Transporte: USB-MIDI via ALSA (validado contra o hardware em 2026-06-10).
 let transport: AlsaMidiTransport
@@ -37,7 +46,7 @@ export function closeScreenTuner(): Promise<boolean> {
   return withMonitorPaused(() => screenTuner.close())
 }
 
-export function registerIpcHandlers(mainWindow: Electron.BrowserWindow): void {
+export function registerIpcHandlers(mainWindow: Electron.BrowserWindow, getLocale: () => Locale): void {
   transport = new AlsaMidiTransport()
   writeQueue = new ParamWriteQueue((addr, value) => transport.writeParam(addr, value))
   // Sair do bypass recarrega o preset da flash: o próximo apply precisa reescrever tudo.
@@ -63,7 +72,8 @@ export function registerIpcHandlers(mainWindow: Electron.BrowserWindow): void {
       }
       if (!mainWindow.isDestroyed()) mainWindow.webContents.send(IPC_CHANNELS.PEDAL_STATE_CHANGED, status)
     },
-    (live, status) => {
+    (live, status, readStartedAt) => {
+      writeQueue.observe(live, readStartedAt) // o que o pedal tem de fato (inclui mudanças feitas no próprio pedal)
       if (mainWindow.isDestroyed() || status.slotIndex === null) return
       const preset = liveBytesToPreset(live, status.bankIndex + 1, PRESET_SLOTS[status.slotIndex])
       mainWindow.webContents.send(IPC_CHANNELS.PRESET_LIVE_CHANGED, preset)
@@ -84,6 +94,9 @@ export function registerIpcHandlers(mainWindow: Electron.BrowserWindow): void {
     if (!mainWindow.isDestroyed()) mainWindow.webContents.send(IPC_CHANNELS.DEVICE_STATUS_CHANGED, status)
   })
   presetService = new PresetService(transport)
+  const slotService = new SlotService(transport)
+  const backupService = new BackupService(transport, join(app.getPath('userData'), 'backups'))
+  const t = (key: Parameters<typeof translate>[1], params?: Record<string, string | number>) => translate(getLocale(), key, params)
 
   // Diagnóstico do ciclo de conexão: o scan roda a cada 4s (sonda do renderer),
   // então só logamos quando o resultado muda — aparição/sumiço do pedal na porta.
@@ -122,14 +135,24 @@ export function registerIpcHandlers(mainWindow: Electron.BrowserWindow): void {
   })
 
   ipcMain.handle(IPC_CHANNELS.PRESET_SELECT, async (_event, index: number) => {
-    // O PC carrega o preset da flash — o último estado aplicado deixa de valer.
-    writeQueue.invalidate()
+    // Antes do PC, interrompe os envios ao vivo: o resto da rodada cairia no preset novo. O cancel
+    // também esquece o estado aplicado, porque o PC recarrega o preset da flash. Os ajustes não salvos
+    // continuam no app e são reenviados quando o usuário volta ao preset.
+    await writeQueue.cancel()
     await transport.selectPreset(index)
     bypassController.forget() // o Program Change também tira o pedal do bypass
   })
 
   ipcMain.handle(IPC_CHANNELS.PRESET_SAVE, async (_event, index: number, preset: Preset) =>
     withMonitorPaused(() => transport.savePreset(index, preset))
+  )
+
+  ipcMain.handle(IPC_CHANNELS.PRESET_SWAP, async (_event, a: number, b: number) =>
+    withMonitorPaused(async () => {
+      const result = await slotService.swap(a, b)
+      const at = (i: number) => [Math.floor(i / 4) + 1, PRESET_SLOTS[i % 4]] as const
+      return [decodePreset(result.a, ...at(a)), decodePreset(result.b, ...at(b))]
+    })
   )
 
   ipcMain.handle(IPC_CHANNELS.TUNER_SET, async (_event, target: SystemMode) =>
@@ -148,23 +171,80 @@ export function registerIpcHandlers(mainWindow: Electron.BrowserWindow): void {
 
   ipcMain.handle(IPC_CHANNELS.SYNC_RETRY, async () => writeQueue.retry())
 
-  ipcMain.handle(IPC_CHANNELS.PRESET_EXPORT, async (_event, preset: Preset) => {
+  ipcMain.handle(IPC_CHANNELS.BACKUP_EXPORT, async () => {
+    const date = new Date().toISOString().slice(0, 10)
     const { filePath } = await dialog.showSaveDialog(mainWindow, {
-      defaultPath: `multifx-preset-${preset.bank}${preset.slot}.json`,
-      filters: [{ name: 'MultiFX Preset', extensions: ['json'] }],
+      defaultPath: `tank-g-presets-${date}.atkg`,
+      filters: [{ name: 'Tank G presets', extensions: ['atkg'] }],
     })
-    if (filePath) await fs.writeFile(filePath, presetService.exportToJson(preset), 'utf-8')
+    if (!filePath) return null
+    const file = await withMonitorPaused(() => backupService.exportAll())
+    await fs.writeFile(filePath, file)
+    return filePath
   })
 
-  ipcMain.handle(IPC_CHANNELS.PRESET_IMPORT, async () => {
+  ipcMain.handle(IPC_CHANNELS.BACKUP_RESTORE, async (_event, currentIndex: number, hasUnsaved: boolean): Promise<BackupRestoreResult> => {
     const { filePaths } = await dialog.showOpenDialog(mainWindow, {
-      filters: [{ name: 'MultiFX Preset', extensions: ['json'] }],
+      filters: [{ name: 'Tank G presets', extensions: ['atkg'] }],
       properties: ['openFile'],
     })
-    if (filePaths.length > 0) {
-      const json = await fs.readFile(filePaths[0], 'utf-8')
-      return presetService.importFromJson(json)
+    if (filePaths.length === 0) return { status: 'cancelled' }
+    let target: Uint8Array
+    try {
+      target = parseAtkg(new Uint8Array(await fs.readFile(filePaths[0])))
+    } catch (error) {
+      return { status: 'invalid', reason: (error as Error).message }
     }
-    return null
+    return withMonitorPaused(async () => {
+      const changed = await backupService.planRestore(target)
+      if (changed.length === 0) return { status: 'unchanged' } as const
+      const { response } = await dialog.showMessageBox(mainWindow, {
+        type: 'warning',
+        buttons: [t('dialog.restoreConfirm'), t('dialog.cancel')],
+        defaultId: 1,
+        cancelId: 1,
+        title: t('dialog.restoreTitle'),
+        message: t('dialog.restoreMessage', { count: changed.length }),
+        detail: t(hasUnsaved ? 'dialog.restoreDetailUnsaved' : 'dialog.restoreDetail'),
+      })
+      if (response !== 0) return { status: 'cancelled' } as const
+      const result = await backupService.restore(target, currentIndex)
+      // O pedal recarregou o preset atual: o último estado aplicado deixou de valer.
+      writeQueue.invalidate()
+      bypassController.forget()
+      return { status: 'restored', changed: result.changed.length, autoBackup: result.autoBackup, presets: decodeAllPresets(result.raw) } as const
+    })
+  })
+
+  ipcMain.handle(IPC_CHANNELS.PRESET_EXPORT, async (_event, preset: Preset) => {
+    const { filePath } = await dialog.showSaveDialog(mainWindow, {
+      defaultPath: `multifx-preset-${preset.bank}${preset.slot}.tkg`,
+      filters: [
+        { name: t('file.tkg'), extensions: ['tkg'] },
+        { name: 'JSON', extensions: ['json'] },
+      ],
+    })
+    if (!filePath) return
+    const path = presetService.presetFilePath(filePath)
+    await fs.writeFile(path, presetService.exportPresetFile(preset, path))
+  })
+
+  ipcMain.handle(IPC_CHANNELS.PRESET_IMPORT, async (): Promise<PresetImportResult> => {
+    const { filePaths } = await dialog.showOpenDialog(mainWindow, {
+      filters: [
+        { name: t('file.anyPreset'), extensions: ['tkg', 'json'] },
+        { name: t('file.tkg'), extensions: ['tkg'] },
+        { name: 'JSON', extensions: ['json'] },
+      ],
+      properties: ['openFile'],
+    })
+    if (filePaths.length === 0) return null
+    const data = await fs.readFile(filePaths[0])
+    try {
+      return presetService.importPresetFile(filePaths[0], data)
+    } catch (error) {
+      console.error(`[preset] arquivo recusado: ${(error as Error).message}`)
+      return { invalid: data.length === ATKG_SIZE ? 'backup' : 'format' }
+    }
   })
 }

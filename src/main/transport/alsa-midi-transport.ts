@@ -8,6 +8,7 @@ import {
   buildFlashCommit,
   buildParamWrite,
   buildPresetSave,
+  buildStoredWrite,
   buildStoredPresetRead,
   parseStoredPresets,
   parseSysexFrames,
@@ -254,6 +255,26 @@ export class AlsaMidiTransport implements Transport {
   async savePreset(index: number, preset: Preset): Promise<void> {
     const save = await this.sendAndReceive(buildPresetSave(index, preset))
     if (!save.some(isAck)) throw new Error(`Sem ACK ao gravar preset no slot ${index}`)
+    await this.commitFlash()
+  }
+
+  /** Lê um preset salvo (21 bytes crus), com até 3 tentativas: o pedal às vezes perde uma resposta. */
+  async readStoredPreset(index: number): Promise<Uint8Array> {
+    for (let attempt = 0; attempt < 3; attempt++) {
+      const raw = parseStoredPresets(await this.sendAndReceive(buildStoredPresetRead(index), 1)).get(index)
+      if (raw) return raw
+    }
+    throw new Error(`Pedal não respondeu à leitura do preset ${index} (região 50 02)`)
+  }
+
+  /** Grava os 21 bytes crus de um slot no storage (persiste só depois de commitFlash). */
+  async writeStoredPreset(index: number, raw: Uint8Array): Promise<void> {
+    const frames = await this.sendAndReceive(buildStoredWrite(index, raw))
+    if (!frames.some(isAck)) throw new Error(`Sem ACK ao gravar preset no slot ${index}`)
+  }
+
+  /** Commit (09 41): grava na flash o que as escritas 09 69 deixaram no storage. */
+  async commitFlash(): Promise<void> {
     const commit = await this.sendAndReceive(buildFlashCommit())
     if (!commit.some(isAck)) throw new Error('Sem ACK no commit da flash (09 41)')
   }

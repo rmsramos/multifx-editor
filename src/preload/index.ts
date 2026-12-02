@@ -7,6 +7,8 @@ import type {
   PedalStatus,
   SyncState,
   SystemMode,
+  BackupRestoreResult,
+  PresetImportResult,
 } from '../shared/types/device'
 import type { Preset, PresetSlot } from '../shared/types/preset'
 import type { Locale } from '../shared/i18n'
@@ -47,7 +49,9 @@ const api = {
       ipcRenderer.invoke(IPC_CHANNELS.PRESET_SELECT, index),
     save: (index: number, preset: Preset): Promise<void> =>
       ipcRenderer.invoke(IPC_CHANNELS.PRESET_SAVE, index, preset),
-    importFile: (): Promise<Preset | null> => ipcRenderer.invoke(IPC_CHANNELS.PRESET_IMPORT),
+    /** Troca dois presets salvos de lugar; devolve o novo conteúdo de [a, b]. */
+    swap: (a: number, b: number): Promise<[Preset, Preset]> => ipcRenderer.invoke(IPC_CHANNELS.PRESET_SWAP, a, b),
+    importFile: (): Promise<PresetImportResult> => ipcRenderer.invoke(IPC_CHANNELS.PRESET_IMPORT),
     exportFile: (preset: Preset): Promise<void> =>
       ipcRenderer.invoke(IPC_CHANNELS.PRESET_EXPORT, preset),
     onLiveChanged: (callback: (preset: Preset) => void) => {
@@ -71,6 +75,13 @@ const api = {
   bypass: {
     set: (on: boolean, index: number): Promise<void> =>
       ipcRenderer.invoke(IPC_CHANNELS.BYPASS_SET, on, index),
+  },
+  backup: {
+    /** Lê os 36 presets do pedal e salva num .atkg; devolve o caminho ou null (cancelado). */
+    exportAll: (): Promise<string | null> => ipcRenderer.invoke(IPC_CHANNELS.BACKUP_EXPORT),
+    /** Escolhe um .atkg, confirma e grava no pedal; currentIndex é recarregado no fim. */
+    restore: (currentIndex: number, hasUnsaved: boolean): Promise<BackupRestoreResult> =>
+      ipcRenderer.invoke(IPC_CHANNELS.BACKUP_RESTORE, currentIndex, hasUnsaved),
   },
   screenTuner: {
     /** Liga o bypass (se preciso), libera o áudio e devolve o nome da placa de som do pedal. */

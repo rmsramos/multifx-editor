@@ -1,6 +1,7 @@
 import type { Preset } from '../../shared/types/preset'
 import { BANK_RANGE, PRESET_SLOTS, PARAM_RANGE } from '../../shared/constants'
-import { decodeAllPresets } from '../protocol/preset-codec'
+import { decodeAllPresets, decodePreset, encodePreset } from '../protocol/preset-codec'
+import { encodeTkg, parseTkg } from '../protocol/atkg'
 import type { Transport } from '../transport/transport'
 
 export class PresetService {
@@ -39,6 +40,22 @@ export class PresetService {
     const parsed = JSON.parse(json) as Preset
     if (!this.validate(parsed)) throw new Error('Preset inválido')
     return parsed
+  }
+
+  /** Caminho com extensão: sem .tkg nem .json, salva como .tkg (formato do app oficial). */
+  presetFilePath(path: string): string {
+    return /\.(tkg|json)$/i.test(path) ? path : `${path}.tkg`
+  }
+
+  /** Conteúdo do arquivo de um preset: .json (do app) ou .tkg (21 bytes, compatível com o app oficial). */
+  exportPresetFile(preset: Preset, path: string): Buffer | string {
+    return /\.json$/i.test(path) ? this.exportToJson(preset) : Buffer.from(encodeTkg(encodePreset(preset)))
+  }
+
+  /** Lê um preset de .tkg ou .json. Banco e slot do arquivo não importam (o renderer usa o slot atual). */
+  importPresetFile(path: string, data: Buffer): Preset {
+    if (/\.json$/i.test(path)) return this.importFromJson(data.toString('utf-8'))
+    return decodePreset(parseTkg(new Uint8Array(data)), 1, 'A')
   }
 
   async readAll(): Promise<Preset[]> {
