@@ -4,11 +4,11 @@ Editor desktop para Linux do pedal multi-efeitos M-VAVE Tank G. Não oficial.
 
 [Read in English](README.md)
 
-![MultiFX Editor no modo Painel, editando o preset 8D](docs/images/app-panel-pt-br.png)
+![MultiFX Editor no modo Painel, editando o preset 8D](docs/images/app-050-panel-pt-br.png)
 
-![MultiFX Editor no modo Rig: a cadeia de sinal desenhada como pedaleira](docs/images/app-rig-pt-br.png)
+![MultiFX Editor no modo Rig: a cadeia de sinal desenhada como pedaleira](docs/images/app-050-rig-pt-br.png)
 
-![Afinador na tela mostrando a corda Mi grave afinada, com a nota, as luzes de afinação e as seis cordas](docs/images/app-tuner-pt-br.png)
+![Afinador na tela mostrando a corda Mi grave afinada, com a nota, as luzes de afinação e as seis cordas](docs/images/app-050-tuner-pt-br.png)
 
 > [!NOTE]
 > Projeto independente, não é afiliado nem endossado pela M-VAVE. "M-VAVE" e "Tank G" são marcas dos seus titulares, citadas apenas para indicar compatibilidade. Os nomes de amplificadores e gabinetes identificam os equipamentos que inspiram os modelos do pedal e pertencem aos seus titulares.
@@ -22,7 +22,9 @@ Editor desktop para Linux do pedal multi-efeitos M-VAVE Tank G. Não oficial.
 - Edição dos módulos AMP, MOD, Delay, Reverb, IR Cab e Noise Gate
 - Dois modos de visualização: Painel (um card por módulo) e Rig (a cadeia de sinal desenhada como pedaleira)
 - Seletor de cor do LED
-- Importação e exportação de presets em JSON
+- Backup e restauração dos 36 presets em arquivos `.atkg`, o mesmo formato do app oficial (antes de restaurar, o app guarda uma cópia dos presets atuais)
+- Importação e exportação de um preset em `.tkg` (formato do app oficial) ou JSON
+- Salvar um preset em outro slot ou trocar dois presets de lugar
 - Afinador na tela, com nota e luzes de afinação, pelo áudio USB do pedal (liga o bypass enquanto estiver aberto, sem silenciar o som)
 - Afinador do pedal e bypass controlados pelo app
 - Sincronização nos dois sentidos com o pedal

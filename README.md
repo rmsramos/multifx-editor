@@ -4,11 +4,11 @@ Linux desktop editor for the M-VAVE Tank G multi-effects pedal. Unofficial.
 
 [Leia em português](README.pt-BR.md)
 
-![MultiFX Editor in Panel view, editing preset 8D](docs/images/app-panel-en.png)
+![MultiFX Editor in Panel view, editing preset 8D](docs/images/app-050-panel-en.png)
 
-![MultiFX Editor in Rig view: the signal chain drawn as a pedalboard](docs/images/app-rig-en.png)
+![MultiFX Editor in Rig view: the signal chain drawn as a pedalboard](docs/images/app-050-rig-en.png)
 
-![On-screen tuner showing the low E string in tune, with the note, tuning lights and the six strings](docs/images/app-tuner-en.png)
+![On-screen tuner showing the low E string in tune, with the note, tuning lights and the six strings](docs/images/app-050-tuner-en.png)
 
 > [!NOTE]
 > Independent project, not affiliated with or endorsed by M-VAVE. "M-VAVE" and "Tank G" are trademarks of their owners, cited only to indicate compatibility. Amp and cabinet names identify the gear the pedal models are inspired by and belong to their respective owners.
@@ -22,7 +22,9 @@ Linux desktop editor for the M-VAVE Tank G multi-effects pedal. Unofficial.
 - Editing of the AMP, MOD, Delay, Reverb, IR Cab and Noise Gate modules
 - Two views: Panel (one card per module) and Rig (the signal chain drawn as a pedalboard)
 - LED color picker
-- Preset import and export as JSON
+- Backup and restore of all 36 presets in `.atkg` files, the same format as the official app (the app saves a copy of the current presets before restoring)
+- Single preset import and export as `.tkg` (the official app format) or JSON
+- Save a preset to another slot, or swap two presets
 - On-screen tuner with note and tuning lights, using the pedal's USB audio (turns bypass on while open; the sound is not muted)
 - Pedal tuner and bypass controlled from the app
 - Two-way sync with the pedal
