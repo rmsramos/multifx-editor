@@ -4,6 +4,7 @@ import type { MessageKey } from '@shared/i18n'
 import { rigBlocks, cabCones, type RigBlockKey, type ToggleableBlock } from '../../rigModel'
 import { ampName } from '../../presetMeta'
 import { useTranslation } from '../../i18n'
+import { usePresetStore } from '../../stores/preset-store'
 import PedalBlock from './PedalBlock'
 import AmpHead from './AmpHead'
 import CabBlock from './CabBlock'
@@ -26,6 +27,7 @@ export const BLOCK_NAME_KEYS: Record<RigBlockKey, MessageKey> = {
 
 /** Pedaleira: IN → Gate → Amp → Mod → Delay → Reverb → Cab → OUT (ordem fixa do Tank-G). */
 export default function RigBoard({ preset, selected, onSelect, onToggle }: RigBoardProps) {
+  const irNames = usePresetStore((s) => s.irNames)
   const { t } = useTranslation()
 
   return (
@@ -40,7 +42,7 @@ export default function RigBoard({ preset, selected, onSelect, onToggle }: RigBo
       }}
     >
       <Jack label={t('rig.in')} />
-      {rigBlocks(preset).map((block) => {
+      {rigBlocks(preset, irNames).map((block) => {
         const name = t(BLOCK_NAME_KEYS[block.key])
         const common = {
           block,

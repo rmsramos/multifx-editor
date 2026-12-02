@@ -36,6 +36,13 @@ export type BackupRestoreResult =
   | { status: 'unchanged'; kind: RestoreKind }
   | { status: 'restored'; kind: RestoreKind; changed: number; autoBackup: string; presets: import('./preset').Preset[] }
 
+/** Resultado de importar ou restaurar um slot de IR. */
+export type IrWriteResult =
+  | { status: 'cancelled' }
+  | { status: 'invalid'; reason: string }
+  | { status: 'unchanged' }
+  | { status: 'written'; name: string | null; autoBackup: string }
+
 /** Modo de sistema do pedal (funções do footswitch B+C). Lido na região SysEx 0x42. */
 export type SystemMode = 'normal' | 'live' | 'tuner'
 

@@ -321,3 +321,38 @@ em 7 bits), o mesmo da escrita de knob. Pedidos de 2 ou 4 bytes nesse offset sã
 
 Escrita: `F0 00 32 09 49 00 00 00 02 00 00 00 00 1D 00 00 00 0v ck 00 F7`, resposta ACK `01 08`.
 Não altera o som do fone/saída. O valor fica guardado: continuou em 0 depois de desligar e ligar o pedal (2026-12-02).
+
+## Memória de amps e IRs (USR) e gravação de IR (2026-12-02, firmware 99)
+
+Área 5, seletor 7: offset `0x70000000 + posição`, 256 KB. Os 9 amps ocupam `0x4000` cada a partir de 0;
+os 8 IRs de gabinete (IR CAB 1-8 do preset, byte 17) ocupam `0x2000` cada a partir de `0x24000`.
+
+Comandos, todos no formato genérico de área e respondidos com ACK (`01 08`):
+
+| Comando | Corpo | Uso |
+|---|---|---|
+| `00 59 23` | `00 05 off32 n16 00` | lê até 1 KB |
+| `00 59 21` | `00 05 off32` | apaga o setor de 4 KB que começa em `off` |
+| `00 59 22` | `00 05 off32 n16 00 [dados]` | grava até 1015 bytes |
+
+Leitura em lote: o `amidi` envia todos os pedidos antes de ler, e o buffer de entrada do ALSA guarda
+cerca de 4 KB, então cabem no máximo 3 respostas de 1 KB por chamada; o resto chega picado. Com 3 por
+chamada e 60 ms entre pedidos, um IR (8 KB) é lido em 0,85 s sem perdas; com 40 ms o pedal perde respostas.
+
+É a mesma sequência que o M-EFCS 3.10 usa em "Restore Amp/Cab": apaga os setores e grava em blocos de
+1015 bytes, sem commit. Um IR = 2 apagamentos e 9 blocos, cerca de 5 s. O pedal usa o IR novo na hora,
+sem trocar de preset nem desligar (comparação de escuta entre dois slots, 2026-12-02).
+
+Formato de um slot de IR (8192 bytes), lido dos IRs de fábrica:
+
+| Posição | Conteúdo |
+|---|---|
+| 0 | `CAB\0` |
+| 4 | nome, 14 bytes (zeros nos IRs de fábrica) |
+| 0x12 | formato: 2 = 2048 amostras (1 = formato curto, 1358 amostras) |
+| 0x13 | nível (19 a 124 na fábrica, maior nos IRs de menos energia) |
+| 0x14 | amostras int24 little-endian, mono, 44,1 kHz |
+| depois | 2028 bytes que não dependem do IR (o app mantém os que já estão no slot) |
+
+O MultiFX Editor grava só nos slots de IR (o transporte recusa outros endereços) e guarda uma cópia do slot
+antes de cada gravação.

@@ -8,6 +8,7 @@ import type {
   SyncState,
   SystemMode,
   BackupRestoreResult,
+  IrWriteResult,
   PresetImportResult,
 } from '../shared/types/device'
 import type { Preset, PresetSlot } from '../shared/types/preset'
@@ -87,6 +88,16 @@ const api = {
     /** Escolhe um .atkg, confirma e grava no pedal; currentIndex é recarregado no fim. */
     restore: (currentIndex: number, hasUnsaved: boolean, mode: 'backup' | 'factory' = 'backup'): Promise<BackupRestoreResult> =>
       ipcRenderer.invoke(IPC_CHANNELS.BACKUP_RESTORE, currentIndex, hasUnsaved, mode),
+  },
+  ir: {
+    /** Nomes gravados nos 8 slots de IR (null = sem nome, usar o do manual). */
+    list: (): Promise<(string | null)[]> => ipcRenderer.invoke(IPC_CHANNELS.IR_LIST),
+    /** Escolhe um .wav, confirma e grava no slot (1-8), guardando antes um backup do slot. */
+    import: (slot: number): Promise<IrWriteResult> => ipcRenderer.invoke(IPC_CHANNELS.IR_IMPORT, slot),
+    /** Restaura o slot com um backup de IR ou com o arquivo de fábrica do app oficial. */
+    restore: (slot: number): Promise<IrWriteResult> => ipcRenderer.invoke(IPC_CHANNELS.IR_RESTORE, slot),
+    /** Salva o IR do slot num .wav; devolve o caminho ou null. */
+    export: (slot: number, name: string): Promise<string | null> => ipcRenderer.invoke(IPC_CHANNELS.IR_EXPORT, slot, name),
   },
   screenTuner: {
     /** Liga o bypass (se preciso), libera o áudio e devolve o nome da placa de som do pedal. */

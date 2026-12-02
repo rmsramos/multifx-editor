@@ -48,3 +48,12 @@ describe('rigBlocks', () => {
     expect(byKey(p).amp.active).toBe(false)
   })
 })
+
+describe('rigBlocks: nome do gabinete', () => {
+  it('usa o nome gravado no slot (IR importado) e, sem ele, o código do manual', () => {
+    const p = { ...base(), irCab: 5 }
+    expect(rigBlocks(p).find((b) => b.key === 'cab')?.typeLabel).toBe('5VOX_AC30')
+    expect(rigBlocks(p, [null, null, null, null, '4 - Orange cus']).find((b) => b.key === 'cab')?.typeLabel).toBe('4 - Orange cus')
+    expect(rigBlocks({ ...p, irCab: 0 }, ['x']).find((b) => b.key === 'cab')?.typeLabel).toBe('Off')
+  })
+})

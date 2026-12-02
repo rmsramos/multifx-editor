@@ -24,7 +24,16 @@ import {
   buildLoopbackWrite,
   parseLoopback,
   parseDiscoveryReply,
+  buildAreaRead,
+  buildAreaWriteBlock,
+  buildAreaErase,
+  parseAreaRead,
+  AREA_WRITE_MAX,
+  USR_AREA,
+  USR_BASE,
+  USR_SECTOR,
 } from '../protocol/mvave-codec'
+import { IR_SLOT_SIZE, irSlotOffset } from '../protocol/cab-ir'
 
 const execFileAsync = promisify(execFile)
 
@@ -44,6 +53,15 @@ const TANK_G_PORT_PATTERN = /USB Composite Device|TANK/i
 // então a janela inteira é paga em TODA chamada. O pedal responde em poucos ms — 0.3s
 // dá folga e mantém cada write rápido (medido no hardware: roundtrip 0,30s).
 const RESPONSE_TIMEOUT_S = 0.3
+
+// Leitura em lote da memória de amps/IRs. O amidi envia todos os pedidos antes de ler, e o buffer
+// de entrada do ALSA guarda ~4 KB: no máximo 3 respostas de 1 KB por chamada. Medido no pedal v99
+// (2026-12-02): 3 por chamada com 60 ms = slot de 8 KB em 0,85 s sem perdas; com 40 ms o pedal perde.
+const AREA_READ_BATCH = 3
+const AREA_READ_INTERVAL_MS = 70
+const AREA_READ_TIMEOUT_S = 0.2
+// ACK de apagar/gravar chega em ~60 ms (captura do M-EFCS).
+const AREA_WRITE_TIMEOUT_S = 0.15
 const CLICK_PRESS_HOLD_MS = 220 // ~200ms entre press e release (clique mais rápido o firmware ignora)
 const CLICK_SETTLE_MS = 320     // acomodação após o release antes da próxima leitura
 const SET_MODE_MAX_STEPS = 8
@@ -258,6 +276,90 @@ export class AlsaMidiTransport implements Transport {
     if ((await this.readLoopback()) !== on) throw new Error('Não foi possível conferir o loopback no pedal')
   }
 
+  /**
+   * Lê `length` bytes da área/offset em blocos de até 1 KB, AREA_READ_BATCH pedidos por amidi,
+   * espaçados por AREA_READ_INTERVAL_MS; blocos sem resposta são pedidos de novo, até 4 rodadas.
+   */
+  async readArea(area: number, offset: number, length: number): Promise<Buffer> {
+    const out = Buffer.alloc(length)
+    const size = (pos: number) => Math.min(0x400, length - pos)
+    let missing = Array.from({ length: Math.ceil(length / 0x400) }, (_, i) => i * 0x400)
+    for (let round = 0; round < 4 && missing.length > 0; round++) {
+      const done = new Set<number>()
+      for (let g = 0; g < missing.length; g += AREA_READ_BATCH) {
+        const batch = missing.slice(g, g + AREA_READ_BATCH)
+        const replies = await this.readAreaBatch(batch.map((pos) => buildAreaRead(area, (offset + pos) >>> 0, size(pos))))
+        for (const r of replies) {
+          const pos = (r.off - offset) >>> 0
+          if (r.area === area && batch.includes(pos) && r.data.length === size(pos)) {
+            out.set(r.data, pos)
+            done.add(pos)
+          }
+        }
+      }
+      missing = missing.filter((m) => !done.has(m))
+    }
+    if (missing.length > 0) throw new Error(`Pedal não respondeu à leitura da área ${area} em 0x${((offset + missing[0]) >>> 0).toString(16)}`)
+    return out
+  }
+
+  /** Envia vários pedidos de leitura de área num único amidi, espaçados, e devolve as respostas válidas. */
+  private async readAreaBatch(requests: Uint8Array[]): Promise<{ area: number; off: number; data: number[] }[]> {
+    const stdout = await this.amidiExec(
+      ['-i', String(AREA_READ_INTERVAL_MS), '-S', requests.map(hex).join(' '), '-d', '-t', String(AREA_READ_TIMEOUT_S)],
+      requests.length * AREA_READ_INTERVAL_MS + AREA_READ_TIMEOUT_S * 1000 + 3000
+    )
+    return parseSysexFrames(parseAmidiDump(stdout)).flatMap((f) => {
+      const r = parseAreaRead(f)
+      return r ? [r] : []
+    })
+  }
+
+
+  /** Lê os 8 KB de um slot de IR (1-8) da memória USR. */
+  async readIrSlot(slot: number): Promise<Buffer> {
+    checkIrSlot(slot)
+    return this.readArea(USR_AREA, USR_BASE + irSlotOffset(slot), IR_SLOT_SIZE)
+  }
+
+  /** Lê os 20 bytes de cabeçalho dos 8 slots de IR (nome, formato e nível), num único amidi. */
+  async readIrHeaders(): Promise<Buffer[]> {
+    const heads: (Buffer | null)[] = Array(8).fill(null)
+    for (let round = 0; round < 4 && heads.includes(null); round++) {
+      const want = heads.flatMap((h, i) => (h ? [] : [i + 1]))
+      for (const r of await this.readAreaBatch(want.map((slot) => buildAreaRead(USR_AREA, USR_BASE + irSlotOffset(slot), 20)))) {
+        const slot = (((r.off - USR_BASE) >>> 0) - irSlotOffset(1)) / IR_SLOT_SIZE + 1
+        if (r.area === USR_AREA && r.data.length === 20 && want.includes(slot)) heads[slot - 1] = Buffer.from(r.data)
+      }
+    }
+    if (heads.includes(null)) throw new Error('Pedal não respondeu à leitura dos nomes dos IRs')
+    return heads as Buffer[]
+  }
+
+
+  /**
+   * Grava um slot de IR (1-8): apaga os 2 setores de 4 KB do slot e grava os 8 KB em blocos de 1015 bytes,
+   * exigindo ACK em cada passo (mesma sequência do "Restore Amp/Cab" do M-EFCS), e relê para conferir.
+   * Só os slots de IR podem ser gravados: os amps e o resto da memória ficam fora de alcance.
+   */
+  async writeIrSlot(slot: number, data: Uint8Array): Promise<void> {
+    checkIrSlot(slot)
+    if (data.length !== IR_SLOT_SIZE || data[0] !== 0x43 || data[1] !== 0x41 || data[2] !== 0x42 || data[3] !== 0) {
+      throw new Error('Dados de IR inválidos: o slot precisa ter 8 KB e começar com CAB')
+    }
+    const base = USR_BASE + irSlotOffset(slot)
+    const withAck = async (frame: Uint8Array, what: string) => {
+      for (let attempt = 0; attempt < 3; attempt++) if ((await this.sendAndReceive(frame, AREA_WRITE_TIMEOUT_S)).some(isAck)) return
+      throw new Error(`Sem ACK ao ${what}`)
+    }
+    for (let pos = 0; pos < IR_SLOT_SIZE; pos += USR_SECTOR) await withAck(buildAreaErase(USR_AREA, base + pos), `apagar o IR ${slot}`)
+    for (let pos = 0; pos < IR_SLOT_SIZE; pos += AREA_WRITE_MAX) {
+      await withAck(buildAreaWriteBlock(USR_AREA, base + pos, data.subarray(pos, Math.min(pos + AREA_WRITE_MAX, IR_SLOT_SIZE))), `gravar o IR ${slot}`)
+    }
+    const back = await this.readIrSlot(slot)
+    if (!back.equals(Buffer.from(data))) throw new Error(`O IR ${slot} gravado não confere com o enviado`)
+  }
+
   /** Escreve um byte de parâmetro no preset ativo e confirma o ACK do device. */
   async writeParam(addr: number, value: number): Promise<void> {
     const frames = await this.sendAndReceive(buildParamWrite(addr, value))
@@ -328,4 +430,8 @@ export class AlsaMidiTransport implements Transport {
     return blob
   }
 
+}
+
+function checkIrSlot(slot: number): void {
+  if (!Number.isInteger(slot) || slot < 1 || slot > 8) throw new Error(`Slot de IR inválido: ${slot}`)
 }

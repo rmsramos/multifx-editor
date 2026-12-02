@@ -6,7 +6,8 @@ import { useScreenTuner } from './hooks/useScreenTuner'
 import { useBackup } from './hooks/useBackup'
 import { usePresetStore } from './stores/preset-store'
 import { useTranslation } from './i18n'
-import Header from './components/Header'
+import Header, { type AppPage } from './components/Header'
+import IrView from './components/IrView'
 import EditorToolbar from './components/EditorToolbar'
 import PresetStrip from './components/PresetStrip'
 import { type ToggleableModule } from './components/SignalChain'
@@ -49,6 +50,7 @@ function App(): React.JSX.Element {
   } = usePreset()
   const [picker, setPicker] = useState<'saveTo' | 'swap' | null>(null)
   const [factoryOpen, setFactoryOpen] = useState(false)
+  const [page, setPage] = useState<AppPage>('presets')
   const screenTuner = useScreenTuner(reapplyIfDirty)
   const backup = useBackup()
   const backupBusy = usePresetStore((s) => s.backupBusy)
@@ -88,7 +90,21 @@ function App(): React.JSX.Element {
 
   return (
     <div className="flex flex-col h-screen bg-tank-bg text-tank-text">
-      <Header connectionStatus={connectionStatus} />
+      <Header
+        connectionStatus={connectionStatus}
+        page={page}
+        onPageChange={setPage}
+        pageLocked={backupBusy || screenTuner.phase !== 'closed'}
+      />
+      {page === 'irs' ? (
+        <div className="flex-1 min-h-0">
+          <IrView
+            connected={connectionStatus === 'connected'}
+            currentIr={currentPreset.irCab}
+            presetLabel={`${currentBank}${currentSlot}`}
+          />
+        </div>
+      ) : (<>
       {/* Navegação de presets: fora da área travada (segue ativa com bypass/afinador). */}
       <div inert={presetsLocked}>
         <PresetStrip
@@ -167,6 +183,8 @@ function App(): React.JSX.Element {
           </div>
         </main>
       </div>
+
+      </>)}
 
       <StatusBar
         currentBank={currentBank}

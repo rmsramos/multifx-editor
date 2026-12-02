@@ -6,11 +6,22 @@ import UsbAudioMenu from './UsbAudioMenu'
 import { BRAND_COLOR } from '../theme'
 import { useTranslation } from '../i18n'
 
+export type AppPage = 'presets' | 'irs'
+
 interface HeaderProps {
   connectionStatus: ConnectionStatus
+  page: AppPage
+  onPageChange: (page: AppPage) => void
+  /** Troca de aba bloqueada (gravação em andamento, afinador na tela). */
+  pageLocked?: boolean
 }
 
-export default function Header({ connectionStatus }: HeaderProps) {
+const PAGES: { page: AppPage; labelKey: 'nav.presets' | 'nav.irs' }[] = [
+  { page: 'presets', labelKey: 'nav.presets' },
+  { page: 'irs', labelKey: 'nav.irs' },
+]
+
+export default function Header({ connectionStatus, page, onPageChange, pageLocked = false }: HeaderProps) {
   const { t } = useTranslation()
   return (
     <div className="flex items-center justify-between bg-tank-card border-b border-tank-border px-4 h-11">
@@ -19,14 +30,24 @@ export default function Header({ connectionStatus }: HeaderProps) {
           Multi<span style={{ color: BRAND_COLOR }}>FX</span>
           <span className="ml-2 text-sm font-semibold text-tank-muted">Editor</span>
         </span>
-        {/* abas — estrutura pronta para telas futuras (IRs/AMPs) */}
         <nav className="flex items-center gap-1">
-          <button
-            className="px-3 py-1 text-xs font-medium rounded text-tank-text cursor-default"
-            style={{ backgroundColor: '#1d1f26', boxShadow: `inset 0 -2px 0 ${BRAND_COLOR}` }}
-          >
-            {t('nav.presets')}
-          </button>
+          {PAGES.map(({ page: p, labelKey }) => {
+            const active = p === page
+            return (
+              <button
+                key={p}
+                aria-current={active ? 'page' : undefined}
+                disabled={pageLocked && !active}
+                onClick={() => onPageChange(p)}
+                className={`px-3 py-1 text-xs font-medium rounded transition-colors ${
+                  active ? 'text-tank-text cursor-default' : 'text-tank-muted hover:text-tank-text cursor-pointer disabled:opacity-40 disabled:cursor-default'
+                }`}
+                style={active ? { backgroundColor: '#1d1f26', boxShadow: `inset 0 -2px 0 ${BRAND_COLOR}` } : undefined}
+              >
+                {t(labelKey)}
+              </button>
+            )
+          })}
         </nav>
       </div>
       <div className="flex items-center gap-2">

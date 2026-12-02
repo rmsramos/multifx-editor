@@ -53,7 +53,10 @@ export default function CabBlock({ block, cones: irCones, selectLabel, selected,
             ))}
           </span>
         </span>
-        <span className="mx-auto mt-1.5 rounded-[3px] bg-black/70 px-1.5 py-[1px] font-display text-[10px] font-bold tracking-wide text-white">
+        <span
+          title={block.typeLabel ?? undefined}
+          className="mx-auto mt-1.5 max-w-[calc(100%-8px)] truncate rounded-[3px] bg-black/70 px-1.5 py-[1px] font-display text-[10px] font-bold tracking-wide text-white"
+        >
           {block.typeLabel}
         </span>
       </button>

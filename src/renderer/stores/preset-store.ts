@@ -174,6 +174,10 @@ interface PresetStore {
   backupBusy: boolean
   setBackupBusy: (busy: boolean) => void
 
+  /** Nomes gravados nos 8 slots de IR (null = sem nome); vazio até ler o pedal. */
+  irNames: (string | null)[]
+  setIrNames: (names: (string | null)[]) => void
+
   syncState: SyncState
   setSyncState: (state: SyncState) => void
   toastMessage: string | null
@@ -428,6 +432,8 @@ export const usePresetStore = create<PresetStore>((set, get) => ({
 
   backupBusy: false,
   setBackupBusy: (backupBusy) => set({ backupBusy }),
+  irNames: [],
+  setIrNames: (irNames) => set({ irNames }),
 
   syncState: 'synced',
   setSyncState: (syncState) => set({ syncState }),

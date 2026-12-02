@@ -20,11 +20,14 @@ export function ampName(type: AmpType | string): string {
   return type.split(SEP)[1] ?? type
 }
 
-/** Código curto do IR do slot (0 = "Off"). */
-export function cabCode(id: number): string {
+/**
+ * Nome curto do IR do slot (0 = "Off"): o nome gravado no slot pelo usuário (IR importado),
+ * senão o código do manual. `irNames` = nomes lidos do pedal, índice 0 = slot 1.
+ */
+export function cabCode(id: number, irNames: readonly (string | null)[] = []): string {
   const slot = IR_CAB_SLOTS.find((s) => s.id === id)
   if (!slot || id === 0) return 'Off'
-  return slot.name.split(SEP)[0]
+  return irNames[id - 1] ?? slot.name.split(SEP)[0]
 }
 
 /** Tipo de "sujo" do preset: editado na UI, diferença vinda do pedal, ou limpo. */

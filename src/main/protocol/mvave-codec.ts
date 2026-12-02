@@ -321,7 +321,26 @@ export function buildAreaRead(area: number, offset: number, count: number): Uint
 
 /** Escrita de um byte na área/offset. Resposta: ACK 01 08. */
 export function buildAreaWrite(area: number, offset: number, value: number): Uint8Array {
-  return areaFrame(0x22, [...areaHead(area, offset, 1), value & 0xff])
+  return buildAreaWriteBlock(area, offset, [value & 0xff])
+}
+
+/** Maior bloco por escrita, o mesmo que o M-EFCS usa (o quadro inteiro fica em 1024 bytes de corpo). */
+export const AREA_WRITE_MAX = 1015
+
+/** Escrita de até 1015 bytes a partir da área/offset. Resposta: ACK. */
+export function buildAreaWriteBlock(area: number, offset: number, data: ArrayLike<number>): Uint8Array {
+  if (data.length < 1 || data.length > AREA_WRITE_MAX) throw new Error(`Bloco de escrita com ${data.length} bytes (1 a ${AREA_WRITE_MAX})`)
+  return areaFrame(0x22, [...areaHead(area, offset, data.length), ...Array.from(data, (b) => b & 0xff)])
+}
+
+/** Memória USR (amps e IRs): área 5, seletor 7. */
+export const USR_AREA = 5
+export const USR_BASE = 0x70000000
+export const USR_SECTOR = 0x1000
+
+/** Apaga o setor de 4 KB que começa em `offset` (área 5, memória USR). Resposta: ACK (isAck). */
+export function buildAreaErase(area: number, offset: number): Uint8Array {
+  return areaFrame(0x21, [0, area, offset & 0xff, (offset >>> 8) & 0xff, (offset >>> 16) & 0xff, (offset >>> 24) & 0xff])
 }
 
 /** Resposta de leitura de área, com tamanho e soma conferidos, ou null. */

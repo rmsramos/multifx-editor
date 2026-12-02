@@ -37,3 +37,22 @@ describe('loopback (área 4, 0xD0000000)', () => {
     expect(parseLoopback([])).toBeNull()
   })
 })
+
+describe('apagar setor e gravar bloco (área 5, memória USR)', () => {
+  it('apagar = frames capturados do "Restore Amp/Cab" do M-EFCS', async () => {
+    const { buildAreaErase } = await import('@main/protocol/mvave-codec')
+    expect(Array.from(buildAreaErase(5, 0x70000000))).toEqual(bytes('F0 00 32 05 29 00 00 40 02 00 00 00 00 27 11 F7'))
+    expect(Array.from(buildAreaErase(5, 0x70001000))).toEqual(bytes('F0 00 32 05 29 00 00 40 02 00 20 00 00 27 0F F7'))
+  })
+  it('gravar bloco: cabeçalho com área, offset e tamanho; 1 byte = escrita simples', async () => {
+    const { buildAreaWriteBlock } = await import('@main/protocol/mvave-codec')
+    const { unpackJieli } = await import('@main/protocol/jieli-pack')
+    const data = Array.from({ length: 1015 }, (_, i) => (i * 13) & 255)
+    const f = Array.from(buildAreaWriteBlock(5, 0x70024000, data))
+    const r = Array.from(unpackJieli(f.slice(1, -1)))
+    expect(r.slice(0, 14)).toEqual([0x00, 0x59, 0x22, 0xff, 0x03, 0x00, 0x05, 0x00, 0x40, 0x02, 0x70, 0xf7, 0x03, 0x00])
+    expect(r.slice(14, 14 + 1015)).toEqual(data)
+    expect(Array.from(buildAreaWriteBlock(4, 0x10000006, [90]))).toEqual(Array.from(buildParamWrite(6, 90)))
+    expect(() => buildAreaWriteBlock(5, 0, new Array(1016).fill(0))).toThrow()
+  })
+})
