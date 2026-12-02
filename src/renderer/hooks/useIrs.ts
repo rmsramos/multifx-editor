@@ -1,4 +1,5 @@
 import { useCallback, useRef, useState } from 'react'
+import type { IrRestoreInfo } from '@shared/types/device'
 import { usePresetStore } from '../stores/preset-store'
 import { tr } from '../i18n'
 
@@ -8,10 +9,21 @@ export type IrNamesState = 'idle' | 'reading' | 'failed' | 'ready'
 export function useIrs() {
   const [state, setState] = useState<IrNamesState>('idle')
   const [busySlot, setBusySlot] = useState<number | null>(null)
+  const [restoreInfo, setRestoreInfo] = useState<IrRestoreInfo>({ previous: Array(8).fill(null), factoryKnown: false })
   const busy = useRef(false)
+
+  // Só arquivos locais: rápido e sem falar com o pedal.
+  const loadRestoreInfo = useCallback(async () => {
+    try {
+      setRestoreInfo(await window.tankGApi.ir.restoreInfo())
+    } catch (error) {
+      console.error('Falha ao listar as cópias dos IRs:', error)
+    }
+  }, [])
 
   const reload = useCallback(async () => {
     setState('reading')
+    void loadRestoreInfo()
     try {
       usePresetStore.getState().setIrNames(await window.tankGApi.ir.list())
       setState('ready')
@@ -19,7 +31,7 @@ export function useIrs() {
       console.error('Falha ao ler os IRs:', error)
       setState('failed')
     }
-  }, [])
+  }, [loadRestoreInfo])
 
   const run = useCallback(async (slot: number, lock: boolean, job: () => Promise<void>) => {
     if (busy.current) return
@@ -35,13 +47,16 @@ export function useIrs() {
     }
   }, [])
 
-  const write = useCallback((slot: number, kind: 'import' | 'restore') => run(slot, true, async () => {
+  const write = useCallback((slot: number, kind: 'import' | 'previous' | 'factory' | 'file') => run(slot, true, async () => {
     const { showToast } = usePresetStore.getState()
     try {
-      const result = kind === 'import' ? await window.tankGApi.ir.import(slot) : await window.tankGApi.ir.restore(slot)
+      const result = kind === 'import' ? await window.tankGApi.ir.import(slot) : await window.tankGApi.ir.restore(slot, kind)
       if (result.status === 'invalid') {
         console.error('Arquivo de IR recusado:', result.reason)
-        showToast(tr(kind === 'import' ? 'toast.irWavInvalid' : 'toast.irRestoreInvalid'))
+        if (kind === 'import') showToast(tr('toast.irWavInvalid'))
+        else if (result.code === 'none') showToast(tr('toast.irNoPrevious', { slot }))
+        else if (result.code === 'factory') showToast(tr('toast.irFactoryInvalid'))
+        else showToast(tr('toast.irRestoreInvalid'))
       }
       if (result.status === 'unchanged') showToast(tr('toast.irUnchanged', { slot }), 'success')
       if (result.status === 'written') {
@@ -55,7 +70,8 @@ export function useIrs() {
       console.error('Falha ao gravar o IR:', error)
       showToast(tr('toast.irFailed'))
     }
-  }), [run])
+    await loadRestoreInfo()
+  }), [run, loadRestoreInfo])
 
   const exportWav = useCallback((slot: number, name: string) => run(slot, false, async () => {
     try {
@@ -72,7 +88,8 @@ export function useIrs() {
     busySlot,
     reload,
     importWav: (slot: number) => write(slot, 'import'),
-    restore: (slot: number) => write(slot, 'restore'),
+    restoreInfo,
+    restore: (slot: number, mode: 'previous' | 'factory' | 'file') => write(slot, mode),
     exportWav,
   }
 }

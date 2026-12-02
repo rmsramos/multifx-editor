@@ -25,6 +25,7 @@ export const IPC_CHANNELS = {
   IR_LIST: 'ir:list',
   IR_IMPORT: 'ir:import',
   IR_RESTORE: 'ir:restore',
+  IR_RESTORE_INFO: 'ir:restore-info',
   IR_EXPORT: 'ir:export',
   SCREEN_TUNER_OPEN: 'screen-tuner:open',
   SCREEN_TUNER_CLOSE: 'screen-tuner:close',

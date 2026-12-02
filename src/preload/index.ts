@@ -9,6 +9,7 @@ import type {
   SystemMode,
   BackupRestoreResult,
   IrWriteResult,
+  IrRestoreInfo,
   PresetImportResult,
 } from '../shared/types/device'
 import type { Preset, PresetSlot } from '../shared/types/preset'
@@ -94,8 +95,11 @@ const api = {
     list: (): Promise<(string | null)[]> => ipcRenderer.invoke(IPC_CHANNELS.IR_LIST),
     /** Escolhe um .wav, confirma e grava no slot (1-8), guardando antes um backup do slot. */
     import: (slot: number): Promise<IrWriteResult> => ipcRenderer.invoke(IPC_CHANNELS.IR_IMPORT, slot),
-    /** Restaura o slot com um backup de IR ou com o arquivo de fábrica do app oficial. */
-    restore: (slot: number): Promise<IrWriteResult> => ipcRenderer.invoke(IPC_CHANNELS.IR_RESTORE, slot),
+    /** Restaura o slot: IR anterior (desfazer), original de fábrica ou uma cópia escolhida. */
+    restore: (slot: number, mode: 'previous' | 'factory' | 'file'): Promise<IrWriteResult> =>
+      ipcRenderer.invoke(IPC_CHANNELS.IR_RESTORE, slot, mode),
+    /** Cópias anteriores de cada slot e se o arquivo de fábrica já é conhecido (só arquivos locais). */
+    restoreInfo: (): Promise<IrRestoreInfo> => ipcRenderer.invoke(IPC_CHANNELS.IR_RESTORE_INFO),
     /** Salva o IR do slot num .wav; devolve o caminho ou null. */
     export: (slot: number, name: string): Promise<string | null> => ipcRenderer.invoke(IPC_CHANNELS.IR_EXPORT, slot, name),
   },

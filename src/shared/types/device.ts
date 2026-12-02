@@ -39,9 +39,17 @@ export type BackupRestoreResult =
 /** Resultado de importar ou restaurar um slot de IR. */
 export type IrWriteResult =
   | { status: 'cancelled' }
-  | { status: 'invalid'; reason: string }
+  | { status: 'invalid'; reason: string; code?: 'none' | 'factory' }
   | { status: 'unchanged' }
   | { status: 'written'; name: string | null; autoBackup: string }
+
+/** O que o menu Restaurar de um IR pode oferecer. */
+export interface IrRestoreInfo {
+  /** Data (ISO) da cópia anterior de cada slot (índice 0 = slot 1); null = nada a desfazer. */
+  previous: (string | null)[]
+  /** O app já sabe onde está o arquivo de fábrica do app oficial. */
+  factoryKnown: boolean
+}
 
 /** Modo de sistema do pedal (funções do footswitch B+C). Lido na região SysEx 0x42. */
 export type SystemMode = 'normal' | 'live' | 'tuner'

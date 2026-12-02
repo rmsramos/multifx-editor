@@ -3,6 +3,7 @@ import { useEffect, useRef, useState } from 'react'
 export interface ActionMenuItem {
   label: string
   onSelect: () => void
+  disabled?: boolean
 }
 
 interface ActionMenuProps {
@@ -16,7 +17,7 @@ interface ActionMenuProps {
 }
 
 const itemClass =
-  'block w-full px-3 py-2 text-left text-xs text-tank-text rounded-md hover:bg-tank-card focus-visible:bg-tank-card cursor-pointer'
+  'block w-full px-3 py-2 text-left text-xs text-tank-text rounded-md hover:bg-tank-card focus-visible:bg-tank-card cursor-pointer disabled:cursor-default disabled:text-tank-muted disabled:hover:bg-transparent'
 
 /** Botão com um menu suspenso de ações. Esc e clique fora fecham; escolher uma ação também. */
 export default function ActionMenu({ children, ariaLabel, title, disabled, items, buttonClassName }: ActionMenuProps) {
@@ -51,7 +52,7 @@ export default function ActionMenu({ children, ariaLabel, title, disabled, items
       {open && (
         <div role="menu" className="absolute right-0 top-full z-30 mt-1 w-60 rounded-lg border border-tank-border bg-tank-raised p-1 shadow-xl">
           {items.map((item) => (
-            <button key={item.label} role="menuitem" className={itemClass} onClick={() => { setOpen(false); item.onSelect() }}>
+            <button key={item.label} role="menuitem" disabled={item.disabled} className={itemClass} onClick={() => { setOpen(false); item.onSelect() }}>
               {item.label}
             </button>
           ))}

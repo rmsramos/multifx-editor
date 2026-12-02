@@ -75,3 +75,57 @@ describe('IrService', () => {
     expect(wav.readUInt32LE(40)).toBe(2048 * 3)
   })
 })
+
+describe('IrService: voltar ao anterior', () => {
+  let pedal: FakePedal, dir: string, svc: IrService
+  beforeEach(() => { pedal = new FakePedal(); dir = mkdtempSync(join(tmpdir(), 'ir-')); svc = new IrService(pedal, dir) })
+  const wavOf = (k: number) => encodeWav24Mono(decay(400, k), 44100)
+  const importAs = async (slot: number, k: number) => {
+    const plan = await svc.prepareWav(slot, wavOf(k), `ir${k}.wav`)
+    await svc.write(slot, plan.data, plan.current)
+    await new Promise((r) => setTimeout(r, 5)) // carimbos de hora distintos
+  }
+
+  it('sem cópias: nada a desfazer', async () => {
+    expect(await svc.undoTarget(2, await pedal.readIrSlot(2))).toBeNull()
+    expect((await svc.restoreInfo()).previous).toEqual(Array(8).fill(null))
+  })
+
+  it('repetir recua um passo por vez, até o original, e não volta para o IR desfeito', async () => {
+    const original = Buffer.from(pedal.slots[2])
+    await importAs(3, 7)
+    const seven = Buffer.from(pedal.slots[2])
+    await importAs(3, 9)
+    expect((await svc.restoreInfo()).previous[2]).not.toBeNull()
+
+    expect(await svc.undo(3)).toMatchObject({ status: 'written' })
+    expect(pedal.slots[2].equals(seven)).toBe(true)
+    expect(await svc.undo(3)).toMatchObject({ status: 'written' })
+    expect(pedal.slots[2].equals(original)).toBe(true)
+    expect(await svc.undo(3)).toEqual({ status: 'none' })
+    expect((await svc.restoreInfo()).previous[2]).toBeNull()
+    // nenhuma cópia é apagada: as usadas e as criadas pelo desfazer ficam na pasta
+    const files = readdirSync(dir)
+    expect(files.filter((f) => f.endsWith('.usado.bin'))).toHaveLength(2)
+    expect(files.filter((f) => f.endsWith('.desfeito.bin'))).toHaveLength(2)
+  })
+
+  it('uma importação depois de desfazer continua o histórico normalmente', async () => {
+    const original = Buffer.from(pedal.slots[0])
+    await importAs(1, 4)
+    await svc.undo(1)
+    await importAs(1, 5)
+    await svc.undo(1)
+    expect(pedal.slots[0].equals(original)).toBe(true)
+  })
+
+  it('cópia igual ao slot atual é pulada (marcada como usada)', async () => {
+    const original = Buffer.from(pedal.slots[5])
+    await importAs(6, 4)
+    // uma cópia "regular" igual ao atual, mais nova
+    const { writeFileSync } = await import('node:fs')
+    writeFileSync(join(dir, 'ir6-2099-01-01T00-00-00-000Z.bin'), pedal.slots[5])
+    expect(await svc.undo(6)).toMatchObject({ status: 'written' })
+    expect(pedal.slots[5].equals(original)).toBe(true)
+  })
+})

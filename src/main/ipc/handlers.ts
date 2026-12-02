@@ -267,24 +267,89 @@ export function registerIpcHandlers(mainWindow: Electron.BrowserWindow, getLocal
     return writeIr(slot, plan.data, plan.current, plan.name, t('dialog.irImportDetail', { name: plan.name }))
   })
 
-  ipcMain.handle(IPC_CHANNELS.IR_RESTORE, async (_event, slot: number): Promise<IrWriteResult> => {
-    if (!validSlot(slot)) return { status: 'invalid', reason: 'slot' }
-    const { filePaths } = await dialog.showOpenDialog(mainWindow, {
-      defaultPath: join(app.getPath('userData'), 'backups', 'ir'),
-      filters: [{ name: t('file.irBackup'), extensions: ['bin'] }],
-      properties: ['openFile'],
-    })
-    if (filePaths.length === 0) return { status: 'cancelled' }
-    let source
+  // Onde está o tankG_am3_ampCab.bin do usuário (pedido uma vez, lembrado depois).
+  const factoryPathFile = join(app.getPath('userData'), 'ir-factory.json')
+  const readFactoryPath = async (): Promise<string | null> => {
     try {
-      source = irService.restoreData(slot, filePaths[0], await fs.readFile(filePaths[0]))
-    } catch (error) {
-      return { status: 'invalid', reason: (error as Error).message }
+      return (JSON.parse(await fs.readFile(factoryPathFile, 'utf8')) as { path?: string }).path ?? null
+    } catch {
+      return null
+    }
+  }
+  const formatDate = (iso: string) =>
+    new Date(iso).toLocaleString(getLocale(), { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })
+
+  ipcMain.handle(IPC_CHANNELS.IR_RESTORE_INFO, async () => {
+    const path = await readFactoryPath()
+    const factoryKnown = path !== null && (await fs.access(path).then(() => true, () => false))
+    return { ...(await irService.restoreInfo()), factoryKnown }
+  })
+
+  ipcMain.handle(IPC_CHANNELS.IR_RESTORE, async (_event, slot: number, mode: 'previous' | 'factory' | 'file' = 'file'): Promise<IrWriteResult> => {
+    if (!validSlot(slot)) return { status: 'invalid', reason: 'slot' }
+
+    if (mode === 'previous') {
+      const outcome = await withMonitorPaused(() =>
+        irService.undo(slot, async (date, name) => {
+          const { response } = await dialog.showMessageBox(mainWindow, {
+            type: 'warning',
+            buttons: [t('dialog.irConfirm'), t('dialog.cancel')],
+            defaultId: 1,
+            cancelId: 1,
+            title: t('dialog.irTitle'),
+            message: t('dialog.irMessage', { slot }),
+            detail: [t('dialog.irRestorePrevious', { date: formatDate(date), name: name ?? t('dialog.irNoName') }), t('dialog.irDetail')].join('\n\n'),
+          })
+          return response === 0
+        })
+      )
+      if (outcome.status === 'none') return { status: 'invalid', reason: 'sem cópia anterior', code: 'none' }
+      if (outcome.status === 'cancelled') return outcome
+      return { status: 'written', name: outcome.name, autoBackup: outcome.autoBackup }
+    }
+
+    let source: ReturnType<typeof irService.restoreData>
+    if (mode === 'factory') {
+      // Usa o arquivo lembrado; se não houver (ou sumiu/mudou), pede uma vez e lembra.
+      let path = await readFactoryPath()
+      let file = path ? await fs.readFile(path).catch(() => null) : null
+      let parsed = file ? (() => { try { return irService.restoreData(slot, path!, file!) } catch { return null } })() : null
+      if (!parsed || parsed.kind !== 'factory') {
+        const { filePaths } = await dialog.showOpenDialog(mainWindow, {
+          title: t('dialog.irFactoryPick'),
+          filters: [{ name: t('file.irFactory'), extensions: ['bin'] }],
+          properties: ['openFile'],
+        })
+        if (filePaths.length === 0) return { status: 'cancelled' }
+        path = filePaths[0]
+        file = await fs.readFile(path)
+        try {
+          parsed = irService.restoreData(slot, path, file)
+        } catch {
+          parsed = null
+        }
+        if (!parsed || parsed.kind !== 'factory') return { status: 'invalid', reason: 'não é o arquivo de fábrica', code: 'factory' }
+        await fs.writeFile(factoryPathFile, JSON.stringify({ path }))
+      }
+      source = parsed
+    } else {
+      const { filePaths } = await dialog.showOpenDialog(mainWindow, {
+        defaultPath: join(app.getPath('userData'), 'backups', 'ir'),
+        filters: [{ name: t('file.irBackup'), extensions: ['bin'] }],
+        properties: ['openFile'],
+      })
+      if (filePaths.length === 0) return { status: 'cancelled' }
+      try {
+        source = irService.restoreData(slot, filePaths[0], await fs.readFile(filePaths[0]))
+      } catch (error) {
+        return { status: 'invalid', reason: (error as Error).message }
+      }
     }
     const name = slotDisplayName(source.data)
     const current = await withMonitorPaused(() => irService.readSlot(slot))
     return writeIr(slot, source.data, current, name, t(source.kind === 'factory' ? 'dialog.irRestoreFactory' : 'dialog.irRestoreSlot'))
   })
+
 
   ipcMain.handle(IPC_CHANNELS.IR_EXPORT, async (_event, slot: number, name: string): Promise<string | null> => {
     if (!validSlot(slot)) return null
