@@ -237,7 +237,7 @@ MIDI-safe. Implementado em `src/main/protocol/jieli-pack.ts`.
 | Região | Resposta | Conteúdo |
 |---|---|---|
 | `42` | `0d 61` 24B | status (polling do M-EFCS) |
-| `1d` | `0d 49` 21B | desconhecido (payload 1 byte) |
+| `1d` | `0d 49` 21B | **loopback** (área 4, offset 0xD0000000, 1 byte; ver seção Loopback) |
 | `51 02` | `0d 69` 44B | **preset ativo** (21 bytes, ORDEM AO VIVO: 0=AMP…3=REVERB) |
 | `60 5e` | `0d 71` 886B | **tabela de presets inteira (A5 5A + 36×21)**. Na v99 é a mesma tabela lida slot a slot em `50 02` (ver nota abaixo) |
 
@@ -307,3 +307,17 @@ não decifrada.
 - Decifrar a fórmula de ck das leituras `0d 41` fora da região `50 02` (hoje são replay).
 - Mapear a região `1e` (enables, cor RGB?).
 - Confirmar endereços de reverb (`0d`/`0e`) capturando um preset COM reverb ativo.
+
+## Loopback do áudio do computador na gravação USB (2026-12-02, firmware 99)
+
+Área 4, offset `0xD0000000`, 1 byte. É a leitura `1d` que o M-EFCS faz ao conectar. Leitura e escrita
+seguem o formato genérico de área (`00 59 23`/`00 59 22`, `00 área offset32 tamanho16 00 [valor] ~soma`,
+em 7 bits), o mesmo da escrita de knob. Pedidos de 2 ou 4 bytes nesse offset são recusados.
+
+| Valor | Efeito medido |
+|---|---|
+| 1 (fábrica) | o que o computador toca no pedal volta na gravação USB (bipe a -30 dBFS voltou a -32 dBFS) |
+| 0 | não volta (só vestígio a -67 dBFS) |
+
+Escrita: `F0 00 32 09 49 00 00 00 02 00 00 00 00 1D 00 00 00 0v ck 00 F7`, resposta ACK `01 08`.
+Não altera o som do fone/saída. O valor fica guardado: continuou em 0 depois de desligar e ligar o pedal (2026-12-02).

@@ -18,6 +18,8 @@ export const IPC_CHANNELS = {
   SYNC_RETRY: 'sync:retry',
   TUNER_SET: 'tuner:set',
   BYPASS_SET: 'bypass:set',
+  LOOPBACK_GET: 'loopback:get',
+  LOOPBACK_SET: 'loopback:set',
   BACKUP_EXPORT: 'backup:export',
   BACKUP_RESTORE: 'backup:restore',
   SCREEN_TUNER_OPEN: 'screen-tuner:open',

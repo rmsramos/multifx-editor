@@ -20,6 +20,9 @@ import {
   buildCcClick,
   nextClickToward,
   buildBypass,
+  buildLoopbackRead,
+  buildLoopbackWrite,
+  parseLoopback,
   parseDiscoveryReply,
 } from '../protocol/mvave-codec'
 
@@ -237,6 +240,22 @@ export class AlsaMidiTransport implements Transport {
   async setBypass(on: boolean, index: number): Promise<void> {
     const frames = await this.sendAndReceive(buildBypass(on, index))
     if (!frames.some(isAck)) throw new Error(`Sem ACK ao ${on ? 'ligar' : 'desligar'} o bypass`)
+  }
+
+  /** Lê o loopback (o áudio do computador volta na gravação USB), com até 3 tentativas. */
+  async readLoopback(): Promise<boolean> {
+    for (let attempt = 0; attempt < 3; attempt++) {
+      const value = parseLoopback(await this.sendAndReceive(buildLoopbackRead(), 1))
+      if (value !== null) return value
+    }
+    throw new Error('Pedal não respondeu à leitura do loopback')
+  }
+
+  /** Liga/desliga o loopback: exige ACK e relê para conferir. */
+  async setLoopback(on: boolean): Promise<void> {
+    const frames = await this.sendAndReceive(buildLoopbackWrite(on))
+    if (!frames.some(isAck)) throw new Error(`Sem ACK ao ${on ? 'ligar' : 'desligar'} o loopback`)
+    if ((await this.readLoopback()) !== on) throw new Error('Não foi possível conferir o loopback no pedal')
   }
 
   /** Escreve um byte de parâmetro no preset ativo e confirma o ACK do device. */

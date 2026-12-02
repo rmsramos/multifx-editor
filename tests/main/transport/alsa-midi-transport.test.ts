@@ -110,3 +110,43 @@ describe('AlsaMidiTransport.readAllPresets (região 50 02)', () => {
     await expect(t.readAllPresets()).rejects.toThrow(/presets 1, 2/)
   })
 })
+
+describe('AlsaMidiTransport: loopback', () => {
+  const ACK = [0xf0, 0x00, 0x32, 0x01, 0x08, 0x00, 0x00, 0x00, 0x00, 0x7f, 0x01, 0xf7]
+  const answer = (value: number) => {
+    const body = [0, 4, 0, 0, 0, 0xd0, 1, 0, 0, value]
+    const raw = [0x00, 0x59, 0x23, body.length - 1, 0, ...body, ~body.reduce((a, b) => a + b, 0) & 255]
+    return [0xf0, ...Array.from(packJieli(raw)).slice(0, Math.ceil((raw.length * 8) / 7)), 0xf7]
+  }
+  const spyOn = (t: AlsaMidiTransport) =>
+    vi.spyOn(t as unknown as { sendAndReceive: (f: Uint8Array) => Promise<number[][]> }, 'sendAndReceive')
+
+  it('readLoopback lê o valor e tenta de novo quando a resposta se perde', async () => {
+    const t = new AlsaMidiTransport()
+    const spy = spyOn(t).mockResolvedValueOnce([]).mockResolvedValueOnce([answer(0)])
+    await expect(t.readLoopback()).resolves.toBe(false)
+    expect(spy).toHaveBeenCalledTimes(2)
+  })
+
+  it('readLoopback lança depois de 3 tentativas sem resposta', async () => {
+    const t = new AlsaMidiTransport()
+    spyOn(t).mockResolvedValue([])
+    await expect(t.readLoopback()).rejects.toThrow(/loopback/)
+  })
+
+  it('setLoopback exige ACK e confere relendo', async () => {
+    const t = new AlsaMidiTransport()
+    const spy = spyOn(t).mockResolvedValueOnce([ACK]).mockResolvedValueOnce([answer(0)])
+    await expect(t.setLoopback(false)).resolves.toBeUndefined()
+    expect(Array.from(spy.mock.calls[0][0] as Uint8Array).slice(4, 6)).toEqual([0x49, 0x00])
+  })
+
+  it('setLoopback lança sem ACK ou se a releitura não confere', async () => {
+    const t = new AlsaMidiTransport()
+    spyOn(t).mockResolvedValueOnce([])
+    await expect(t.setLoopback(true)).rejects.toThrow('Sem ACK')
+    const t2 = new AlsaMidiTransport()
+    spyOn(t2).mockResolvedValueOnce([ACK]).mockResolvedValueOnce([answer(0)])
+    await expect(t2.setLoopback(true)).rejects.toThrow(/conferir/)
+  })
+})

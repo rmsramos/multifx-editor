@@ -72,6 +72,11 @@ const api = {
     set: (target: SystemMode): Promise<SystemMode> =>
       ipcRenderer.invoke(IPC_CHANNELS.TUNER_SET, target),
   },
+  loopback: {
+    /** Lê o loopback: o que o computador toca no pedal volta na gravação USB. */
+    get: (): Promise<boolean> => ipcRenderer.invoke(IPC_CHANNELS.LOOPBACK_GET),
+    set: (on: boolean): Promise<void> => ipcRenderer.invoke(IPC_CHANNELS.LOOPBACK_SET, on),
+  },
   bypass: {
     set: (on: boolean, index: number): Promise<void> =>
       ipcRenderer.invoke(IPC_CHANNELS.BYPASS_SET, on, index),

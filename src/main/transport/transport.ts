@@ -16,6 +16,9 @@ export interface Transport {
   savePreset?(index: number, preset: Preset): Promise<void>
   /** Liga/desliga o bypass do preset `index` (0-35). Opcional por transporte. */
   setBypass?(on: boolean, index: number): Promise<void>
+  /** Lê / grava o loopback (áudio do computador na gravação USB). Opcional por transporte. */
+  readLoopback?(): Promise<boolean>
+  setLoopback?(on: boolean): Promise<void>
   /** Lê o status do pedal (banco/slot/modo/bypass). Opcional por transporte. */
   readStatus?(): Promise<PedalStatus>
   /** Lê o preset ativo (21 bytes live-order) ou null (sem resposta / bypass). Opcional por transporte. */

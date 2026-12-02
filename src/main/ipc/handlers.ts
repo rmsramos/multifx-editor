@@ -159,6 +159,9 @@ export function registerIpcHandlers(mainWindow: Electron.BrowserWindow, getLocal
     withMonitorPaused(() => transport.setSystemMode(target))
   )
 
+  ipcMain.handle(IPC_CHANNELS.LOOPBACK_GET, async () => withMonitorPaused(() => transport.readLoopback()))
+  ipcMain.handle(IPC_CHANNELS.LOOPBACK_SET, async (_event, on: boolean) => withMonitorPaused(() => transport.setLoopback(on === true)))
+
   ipcMain.handle(IPC_CHANNELS.BYPASS_SET, async (_event, on: boolean, index: number) =>
     withMonitorPaused(() => bypassController.set(on, index))
   )

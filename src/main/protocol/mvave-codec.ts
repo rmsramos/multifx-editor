@@ -299,3 +299,66 @@ export function buildBypass(on: boolean, index: number): Uint8Array {
   const ck = ((on ? BYPASS_CHECKSUM_BASE_ON : BYPASS_CHECKSUM_BASE_OFF) - 2 * i) & 0x3fff
   return Uint8Array.from([0xf0, ...SYSEX_MANUFACTURER_ID, ...body, ck & 0x7f, (ck >> 7) & 0x7f, 0xf7])
 }
+
+// ── Quadros genéricos de área (leitura 0x23 / escrita 0x22) ────────────────────
+// Formato documentado por cayocan/mefcs-mcp e unlikelytheorist/mvave-re, conferido no pedal:
+// 00 59 cmd len(u16) | 00 área offset(u32) tamanho(u16) 00 [dados] | ~soma, empacotado em 7 bits.
+// A escrita de knob (buildParamWrite) e a leitura da tabela inteira são casos deste formato.
+
+function areaFrame(cmd: number, body: number[]): Uint8Array {
+  const raw = [0x00, 0x59, cmd, (body.length - 1) & 0xff, (body.length - 1) >> 8, ...body, ~body.reduce((a, b) => a + b, 0) & 0xff]
+  const packed = Array.from(packJieli(raw)).slice(0, Math.ceil((raw.length * 8) / 7))
+  return Uint8Array.from([0xf0, ...packed, 0xf7])
+}
+
+const areaHead = (area: number, offset: number, count: number) =>
+  [0, area, offset & 0xff, (offset >>> 8) & 0xff, (offset >>> 16) & 0xff, (offset >>> 24) & 0xff, count & 0xff, count >> 8, 0]
+
+/** Leitura de `count` bytes da área/offset. Resposta: ver parseAreaRead. */
+export function buildAreaRead(area: number, offset: number, count: number): Uint8Array {
+  return areaFrame(0x23, areaHead(area, offset, count))
+}
+
+/** Escrita de um byte na área/offset. Resposta: ACK 01 08. */
+export function buildAreaWrite(area: number, offset: number, value: number): Uint8Array {
+  return areaFrame(0x22, [...areaHead(area, offset, 1), value & 0xff])
+}
+
+/** Resposta de leitura de área, com tamanho e soma conferidos, ou null. */
+export function parseAreaRead(frame: ArrayLike<number>): { area: number; off: number; data: number[] } | null {
+  if (frame.length < 4 || frame[0] !== 0xf0) return null
+  const r = Array.from(unpackJieli(Array.from(frame).slice(1, -1)))
+  if (r[0] !== 0 || r[1] !== 0x59 || r[2] !== 0x23) return null
+  const len = r[3] | (r[4] << 8)
+  const body = r.slice(5, 5 + len + 1)
+  if (body.length !== len + 1 || (~body.reduce((a, b) => a + b, 0) & 0xff) !== r[5 + len + 1]) return null
+  const count = body[6] | (body[7] << 8)
+  const data = body.slice(9, 9 + count)
+  if (data.length !== count) return null
+  return { area: body[1], off: (body[2] | (body[3] << 8) | (body[4] << 16) | (body[5] << 24)) >>> 0, data }
+}
+
+// ── Loopback: o áudio que o computador toca no pedal volta na gravação USB ─────
+// Área 4, offset 0xD0000000, 1 byte (1 = ligado, valor de fábrica; 0 = desligado). Medido no pedal v99
+// em 2026-12-02: com 1, um bipe tocado a -30 dBFS voltou a -32 dBFS; com 0, não voltou.
+const LOOPBACK_AREA = 4
+const LOOPBACK_OFFSET = 0xd0000000
+
+export function buildLoopbackRead(): Uint8Array {
+  return buildAreaRead(LOOPBACK_AREA, LOOPBACK_OFFSET, 1)
+}
+
+export function buildLoopbackWrite(on: boolean): Uint8Array {
+  return buildAreaWrite(LOOPBACK_AREA, LOOPBACK_OFFSET, on ? 1 : 0)
+}
+
+/** Valor do loopback numa resposta, ou null (sem resposta ou valor diferente de 0/1). */
+export function parseLoopback(frames: ArrayLike<number>[]): boolean | null {
+  for (const frame of frames) {
+    const r = parseAreaRead(frame)
+    if (r && r.area === LOOPBACK_AREA && r.off === LOOPBACK_OFFSET && r.data.length === 1) {
+      return r.data[0] === 1 ? true : r.data[0] === 0 ? false : null
+    }
+  }
+  return null
+}
