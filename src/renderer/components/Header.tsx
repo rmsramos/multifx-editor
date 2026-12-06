@@ -6,7 +6,7 @@ import UsbAudioMenu from './UsbAudioMenu'
 import { BRAND_COLOR } from '../theme'
 import { useTranslation } from '../i18n'
 
-export type AppPage = 'presets' | 'irs'
+export type AppPage = 'presets' | 'models'
 
 interface HeaderProps {
   connectionStatus: ConnectionStatus
@@ -16,9 +16,9 @@ interface HeaderProps {
   pageLocked?: boolean
 }
 
-const PAGES: { page: AppPage; labelKey: 'nav.presets' | 'nav.irs' }[] = [
+const PAGES: { page: AppPage; labelKey: 'nav.presets' | 'nav.models' }[] = [
   { page: 'presets', labelKey: 'nav.presets' },
-  { page: 'irs', labelKey: 'nav.irs' },
+  { page: 'models', labelKey: 'nav.models' },
 ]
 
 export default function Header({ connectionStatus, page, onPageChange, pageLocked = false }: HeaderProps) {

@@ -3,6 +3,7 @@ import { AMP_TYPES } from '@shared/constants'
 import { MODULE_COLORS } from '../../theme'
 import Knob from '../Knob'
 import { useTranslation } from '../../i18n'
+import { usePresetStore } from '../../stores/preset-store'
 
 const AMP_COLOR = MODULE_COLORS.amp
 
@@ -14,6 +15,9 @@ interface AmpControlsProps {
 /** Modelo + 5 knobs do AMP. Usado pelo card do Painel e pelo detalhe do Rig. */
 export default function AmpControls({ settings, onChange }: AmpControlsProps) {
   const { t } = useTranslation()
+  // Nome gravado no slot (amp importado) tem prioridade sobre o nome do manual.
+  const ampNames = usePresetStore((s) => s.ampNames)
+  const label = (type: AmpType, index: number) => (ampNames[index] ? `${index + 1} ${ampNames[index]} (NAM)` : type)
   const handleKnobChange = (key: keyof AmpSettings) => (value: number) => {
     onChange({ ...settings, [key]: value })
   }
@@ -29,13 +33,13 @@ export default function AmpControls({ settings, onChange }: AmpControlsProps) {
         <select
           value={settings.type}
           onChange={handleTypeChange}
-          title={settings.type}
+          title={label(settings.type, AMP_TYPES.indexOf(settings.type))}
           disabled={!settings.enabled}
           className="w-full truncate bg-tank-raised text-tank-text text-xs rounded px-2 py-1.5 border border-tank-border cursor-pointer disabled:cursor-default disabled:text-tank-disabled"
         >
-          {AMP_TYPES.map((t) => (
-            <option key={t} value={t}>
-              {t}
+          {AMP_TYPES.map((type, index) => (
+            <option key={type} value={type}>
+              {label(type, index)}
             </option>
           ))}
         </select>

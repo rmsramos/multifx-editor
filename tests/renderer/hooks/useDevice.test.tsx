@@ -9,6 +9,7 @@ const connect = vi.fn().mockResolvedValue({ id: 'hw:4,0,0', name: 'Tank G' })
 const disconnect = vi.fn().mockResolvedValue(undefined)
 const getStatus = vi.fn()
 const readAll = vi.fn().mockResolvedValue([])
+const ampList = vi.fn().mockResolvedValue([null, null, null, null, '5150 Teste', null, null, null, null])
 const irList = vi.fn().mockResolvedValue([null, null, null, null, '4 - Orange cus', null, null, null])
 
 beforeEach(() => {
@@ -32,8 +33,9 @@ beforeEach(() => {
     sync: { onStateChanged: vi.fn().mockReturnValue(() => {}) },
     tuner: {},
     ir: { list: irList },
+    amp: { list: ampList },
   }
-  usePresetStore.setState({ isDirty: false, isCurrentDirty: false, irNames: [] })
+  usePresetStore.setState({ isDirty: false, isCurrentDirty: false, irNames: [], ampNames: [] })
 })
 
 describe('useDevice: sonda de reconexão usa o status real do main', () => {
@@ -140,15 +142,17 @@ describe('useDevice: reaplicação pós-reconexão é gateada pelo status do ped
   })
 })
 
-describe('useDevice: nomes dos IRs', () => {
+describe('useDevice: nomes dos IRs e dos amps', () => {
   it('ao conectar, lê os presets e depois os nomes gravados nos slots de IR; ao desconectar, esquece', async () => {
     usePresetStore.setState({ connectionStatus: 'connected' })
     getStatus.mockResolvedValue('connected')
     renderHook(() => useDevice())
     await vi.waitFor(() => expect(usePresetStore.getState().irNames[4]).toBe('4 - Orange cus'))
     expect(readAll.mock.invocationCallOrder[0]).toBeLessThan(irList.mock.invocationCallOrder[0])
+    await vi.waitFor(() => expect(usePresetStore.getState().ampNames[4]).toBe('5150 Teste'))
     act(() => usePresetStore.setState({ connectionStatus: 'disconnected' }))
     await vi.waitFor(() => expect(usePresetStore.getState().irNames).toEqual([]))
+    expect(usePresetStore.getState().ampNames).toEqual([])
   })
 
   it('falha ao ler os nomes não mostra erro ao usuário', async () => {
@@ -159,5 +163,6 @@ describe('useDevice: nomes dos IRs', () => {
     await vi.waitFor(() => expect(irList).toHaveBeenCalled())
     expect(usePresetStore.getState().toastMessage).toBeNull()
     expect(usePresetStore.getState().irNames).toEqual([])
+    await vi.waitFor(() => expect(usePresetStore.getState().ampNames[4]).toBe('5150 Teste'))
   })
 })

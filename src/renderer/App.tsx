@@ -7,7 +7,8 @@ import { useBackup } from './hooks/useBackup'
 import { usePresetStore } from './stores/preset-store'
 import { useTranslation } from './i18n'
 import Header, { type AppPage } from './components/Header'
-import IrView from './components/IrView'
+import ModelsView from './components/ModelsView'
+import { AMP_TYPES } from '@shared/constants'
 import EditorToolbar from './components/EditorToolbar'
 import PresetStrip from './components/PresetStrip'
 import { type ToggleableModule } from './components/SignalChain'
@@ -96,10 +97,11 @@ function App(): React.JSX.Element {
         onPageChange={setPage}
         pageLocked={backupBusy || screenTuner.phase !== 'closed'}
       />
-      {page === 'irs' ? (
+      {page === 'models' ? (
         <div className="flex-1 min-h-0">
-          <IrView
+          <ModelsView
             connected={connectionStatus === 'connected'}
+            currentAmp={AMP_TYPES.indexOf(currentPreset.amp.type) + 1}
             currentIr={currentPreset.irCab}
             presetLabel={`${currentBank}${currentSlot}`}
           />

@@ -5,6 +5,7 @@ import { ampCode, dirtyKind, presetIndex } from '../presetMeta'
 import { toHex } from './LedPicker'
 import DirtyDot from './DirtyDot'
 import { useTranslation } from '../i18n'
+import { usePresetStore } from '../stores/preset-store'
 
 interface SlotPickerDialogProps {
   mode: 'saveTo' | 'swap'
@@ -24,6 +25,7 @@ export default function SlotPickerDialog({
   mode, presets, currentBank, currentSlot, dirtyIndices, pedalDirtyIndices, onConfirm, onClose,
 }: SlotPickerDialogProps) {
   const { t } = useTranslation()
+  const ampNames = usePresetStore((s) => s.ampNames)
   const [target, setTarget] = useState<{ bank: number; slot: PresetSlot } | null>(null)
   const panelRef = useRef<HTMLDivElement>(null)
   const origin = `${currentBank}${currentSlot}`
@@ -85,7 +87,7 @@ export default function SlotPickerDialog({
                   >
                     <span aria-hidden="true" className="h-2 w-2 flex-none rounded-full" style={{ backgroundColor: toHex(preset.color) }} />
                     <span className="font-semibold tabular-nums text-tank-text">{bank}{slot}</span>
-                    <span className="truncate">{ampCode(preset.amp.type)}</span>
+                    <span className="truncate">{ampCode(preset.amp.type, ampNames)}</span>
                     {kind && <DirtyDot kind={kind} />}
                   </button>
                 )

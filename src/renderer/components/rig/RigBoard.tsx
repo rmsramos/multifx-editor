@@ -28,6 +28,7 @@ export const BLOCK_NAME_KEYS: Record<RigBlockKey, MessageKey> = {
 /** Pedaleira: IN → Gate → Amp → Mod → Delay → Reverb → Cab → OUT (ordem fixa do Tank-G). */
 export default function RigBoard({ preset, selected, onSelect, onToggle }: RigBoardProps) {
   const irNames = usePresetStore((s) => s.irNames)
+  const ampNames = usePresetStore((s) => s.ampNames)
   const { t } = useTranslation()
 
   return (
@@ -42,7 +43,7 @@ export default function RigBoard({ preset, selected, onSelect, onToggle }: RigBo
       }}
     >
       <Jack label={t('rig.in')} />
-      {rigBlocks(preset, irNames).map((block) => {
+      {rigBlocks(preset, irNames, ampNames).map((block) => {
         const name = t(BLOCK_NAME_KEYS[block.key])
         const common = {
           block,
@@ -56,7 +57,7 @@ export default function RigBoard({ preset, selected, onSelect, onToggle }: RigBo
           <Fragment key={block.key}>
             <Cable />
             {block.key === 'amp' ? (
-              <AmpHead {...common} modelName={ampName(preset.amp.type)} switchLabel={footswitchLabel} onToggle={toggle!} />
+              <AmpHead {...common} modelName={ampName(preset.amp.type, ampNames)} switchLabel={footswitchLabel} onToggle={toggle!} />
             ) : block.key === 'cab' ? (
               <CabBlock {...common} cones={cabCones(preset.irCab)} />
             ) : (

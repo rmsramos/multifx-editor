@@ -33,7 +33,7 @@ import {
   USR_BASE,
   USR_SECTOR,
 } from '../protocol/mvave-codec'
-import { IR_SLOT_SIZE, irSlotOffset } from '../protocol/cab-ir'
+import { IR_SLOTS, hasMagic, isValidSlot, slotOffset, type UsrSlotKind } from '../protocol/usr-slots'
 
 const execFileAsync = promisify(execFile)
 
@@ -316,48 +316,68 @@ export class AlsaMidiTransport implements Transport {
   }
 
 
-  /** Lê os 8 KB de um slot de IR (1-8) da memória USR. */
-  async readIrSlot(slot: number): Promise<Buffer> {
-    checkIrSlot(slot)
-    return this.readArea(USR_AREA, USR_BASE + irSlotOffset(slot), IR_SLOT_SIZE)
+  /** Lê um slot inteiro de amp ou de IR da memória USR. */
+  async readUsrSlot(k: UsrSlotKind, slot: number): Promise<Buffer> {
+    checkSlot(k, slot)
+    return this.readArea(USR_AREA, USR_BASE + slotOffset(k, slot), k.size)
   }
 
-  /** Lê os 20 bytes de cabeçalho dos 8 slots de IR (nome, formato e nível), num único amidi. */
-  async readIrHeaders(): Promise<Buffer[]> {
-    const heads: (Buffer | null)[] = Array(8).fill(null)
+  /** Lê os 20 bytes de cabeçalho (assinatura, nome, níveis) de todos os slots do tipo, num único amidi. */
+  async readUsrHeaders(k: UsrSlotKind): Promise<Buffer[]> {
+    const heads: (Buffer | null)[] = Array(k.count).fill(null)
     for (let round = 0; round < 4 && heads.includes(null); round++) {
       const want = heads.flatMap((h, i) => (h ? [] : [i + 1]))
-      for (const r of await this.readAreaBatch(want.map((slot) => buildAreaRead(USR_AREA, USR_BASE + irSlotOffset(slot), 20)))) {
-        const slot = (((r.off - USR_BASE) >>> 0) - irSlotOffset(1)) / IR_SLOT_SIZE + 1
+      for (const r of await this.readAreaBatch(want.map((slot) => buildAreaRead(USR_AREA, USR_BASE + slotOffset(k, slot), 20)))) {
+        const slot = (((r.off - USR_BASE) >>> 0) - slotOffset(k, 1)) / k.size + 1
         if (r.area === USR_AREA && r.data.length === 20 && want.includes(slot)) heads[slot - 1] = Buffer.from(r.data)
       }
     }
-    if (heads.includes(null)) throw new Error('Pedal não respondeu à leitura dos nomes dos IRs')
+    if (heads.includes(null)) throw new Error(`Pedal não respondeu à leitura dos nomes (${k.kind})`)
     return heads as Buffer[]
   }
 
+  /**
+   * Grava um slot de amp ou de IR: apaga os setores de 4 KB do slot e grava em blocos de 1015 bytes, exigindo
+   * ACK em cada passo (mesma sequência do "Restore Amp/Cab" do M-EFCS), e relê para conferir.
+   * Só os slots de modelo podem ser gravados, e só com dados que tenham a assinatura do tipo.
+   */
+  async writeUsrSlot(k: UsrSlotKind, slot: number, data: Uint8Array): Promise<void> {
+    checkSlot(k, slot)
+    if (data.length !== k.size || !hasMagic(k, data)) {
+      throw new Error(`Dados inválidos para o slot (${k.kind}): ${data.length} bytes, assinatura esperada ${k.magic.join('/')}`)
+    }
+    const base = USR_BASE + slotOffset(k, slot)
+    for (let pos = 0; pos < k.size; pos += USR_SECTOR) await this.areaWriteAck(buildAreaErase(USR_AREA, base + pos), `apagar o slot ${slot}`)
+    for (let pos = 0; pos < k.size; pos += AREA_WRITE_MAX) {
+      await this.areaWriteAck(buildAreaWriteBlock(USR_AREA, base + pos, data.subarray(pos, Math.min(pos + AREA_WRITE_MAX, k.size))), `gravar o slot ${slot}`)
+    }
+    const back = await this.readUsrSlot(k, slot)
+    if (!back.equals(Buffer.from(data))) throw new Error(`O slot ${slot} gravado não confere com o enviado`)
+  }
 
   /**
-   * Grava um slot de IR (1-8): apaga os 2 setores de 4 KB do slot e grava os 8 KB em blocos de 1015 bytes,
-   * exigindo ACK em cada passo (mesma sequência do "Restore Amp/Cab" do M-EFCS), e relê para conferir.
-   * Só os slots de IR podem ser gravados: os amps e o resto da memória ficam fora de alcance.
+   * Volta a carregar no som o amp do preset ativo (o slot regravado só é lido de novo quando o amp é
+   * escolhido). Sem preset ativo (bypass) não faz nada.
    */
-  async writeIrSlot(slot: number, data: Uint8Array): Promise<void> {
-    checkIrSlot(slot)
-    if (data.length !== IR_SLOT_SIZE || data[0] !== 0x43 || data[1] !== 0x41 || data[2] !== 0x42 || data[3] !== 0) {
-      throw new Error('Dados de IR inválidos: o slot precisa ter 8 KB e começar com CAB')
-    }
-    const base = USR_BASE + irSlotOffset(slot)
-    const withAck = async (frame: Uint8Array, what: string) => {
-      for (let attempt = 0; attempt < 3; attempt++) if ((await this.sendAndReceive(frame, AREA_WRITE_TIMEOUT_S)).some(isAck)) return
-      throw new Error(`Sem ACK ao ${what}`)
-    }
-    for (let pos = 0; pos < IR_SLOT_SIZE; pos += USR_SECTOR) await withAck(buildAreaErase(USR_AREA, base + pos), `apagar o IR ${slot}`)
-    for (let pos = 0; pos < IR_SLOT_SIZE; pos += AREA_WRITE_MAX) {
-      await withAck(buildAreaWriteBlock(USR_AREA, base + pos, data.subarray(pos, Math.min(pos + AREA_WRITE_MAX, IR_SLOT_SIZE))), `gravar o IR ${slot}`)
-    }
-    const back = await this.readIrSlot(slot)
-    if (!back.equals(Buffer.from(data))) throw new Error(`O IR ${slot} gravado não confere com o enviado`)
+  async reloadLiveAmp(): Promise<void> {
+    const active = await this.readActivePreset()
+    if (active) await this.writeParam(5, active[5])
+  }
+
+  private async areaWriteAck(frame: Uint8Array, what: string, timeoutS = AREA_WRITE_TIMEOUT_S): Promise<void> {
+    for (let attempt = 0; attempt < 3; attempt++) if ((await this.sendAndReceive(frame, timeoutS)).some(isAck)) return
+    throw new Error(`Sem ACK ao ${what}`)
+  }
+
+  /** Atalhos dos IRs de gabinete. */
+  readIrSlot(slot: number): Promise<Buffer> {
+    return this.readUsrSlot(IR_SLOTS, slot)
+  }
+  readIrHeaders(): Promise<Buffer[]> {
+    return this.readUsrHeaders(IR_SLOTS)
+  }
+  writeIrSlot(slot: number, data: Uint8Array): Promise<void> {
+    return this.writeUsrSlot(IR_SLOTS, slot, data)
   }
 
   /** Escreve um byte de parâmetro no preset ativo e confirma o ACK do device. */
@@ -432,6 +452,6 @@ export class AlsaMidiTransport implements Transport {
 
 }
 
-function checkIrSlot(slot: number): void {
-  if (!Number.isInteger(slot) || slot < 1 || slot > 8) throw new Error(`Slot de IR inválido: ${slot}`)
+function checkSlot(k: UsrSlotKind, slot: number): void {
+  if (!isValidSlot(k, slot)) throw new Error(`Slot ${k.kind === 'amp' ? 'de amp' : 'de IR'} inválido: ${slot}`)
 }

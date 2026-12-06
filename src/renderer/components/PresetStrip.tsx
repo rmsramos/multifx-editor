@@ -7,6 +7,7 @@ import DirtyDot from './DirtyDot'
 import PresetMapPopover from './PresetMapPopover'
 import BackupMenu from './BackupMenu'
 import { useTranslation } from '../i18n'
+import { usePresetStore } from '../stores/preset-store'
 
 interface PresetStripProps {
   presets: Preset[]
@@ -43,6 +44,7 @@ export default function PresetStrip({
   backupDisabled, onBackupExport, onBackupRestore, onBackupFactory,
 }: PresetStripProps) {
   const { t } = useTranslation()
+  const ampNames = usePresetStore((s) => s.ampNames)
   const [viewedBank, setViewedBank] = useState(currentBank)
   const [mapOpen, setMapOpen] = useState(false)
   const allBtnRef = useRef<HTMLButtonElement>(null)
@@ -112,7 +114,7 @@ export default function PresetStrip({
                 className="w-2.5 h-2.5 flex-none rounded-full"
                 style={{ backgroundColor: led, boxShadow: `0 0 6px ${led}88` }}
               />
-              <span className="min-w-0 max-w-[6.5rem] truncate">{ampCode(preset.amp.type)}</span>
+              <span className="min-w-0 max-w-[6.5rem] truncate">{ampCode(preset.amp.type, ampNames)}</span>
               {kind && <DirtyDot kind={kind} />}
               {isActive && freshPedalSwitch && (
                 <span

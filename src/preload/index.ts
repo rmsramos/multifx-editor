@@ -9,6 +9,7 @@ import type {
   SystemMode,
   BackupRestoreResult,
   IrWriteResult,
+  ModelImportPreview,
   IrRestoreInfo,
   PresetImportResult,
 } from '../shared/types/device'
@@ -35,12 +36,16 @@ const api = {
     onStatusChanged: (callback: (status: ConnectionStatus) => void) => {
       const listener = (_event: any, status: ConnectionStatus) => callback(status)
       ipcRenderer.on(IPC_CHANNELS.DEVICE_STATUS_CHANGED, listener)
-      return () => ipcRenderer.removeListener(IPC_CHANNELS.DEVICE_STATUS_CHANGED, listener)
+      return (): void => {
+        ipcRenderer.removeListener(IPC_CHANNELS.DEVICE_STATUS_CHANGED, listener)
+      }
     },
     onPedalStateChanged: (callback: (status: PedalStatus) => void) => {
       const listener = (_event: Electron.IpcRendererEvent, status: PedalStatus) => callback(status)
       ipcRenderer.on(IPC_CHANNELS.PEDAL_STATE_CHANGED, listener)
-      return () => ipcRenderer.removeListener(IPC_CHANNELS.PEDAL_STATE_CHANGED, listener)
+      return (): void => {
+        ipcRenderer.removeListener(IPC_CHANNELS.PEDAL_STATE_CHANGED, listener)
+      }
     },
   },
   preset: {
@@ -59,7 +64,9 @@ const api = {
     onLiveChanged: (callback: (preset: Preset) => void) => {
       const listener = (_event: Electron.IpcRendererEvent, preset: Preset) => callback(preset)
       ipcRenderer.on(IPC_CHANNELS.PRESET_LIVE_CHANGED, listener)
-      return () => ipcRenderer.removeListener(IPC_CHANNELS.PRESET_LIVE_CHANGED, listener)
+      return (): void => {
+        ipcRenderer.removeListener(IPC_CHANNELS.PRESET_LIVE_CHANGED, listener)
+      }
     },
   },
   sync: {
@@ -67,7 +74,9 @@ const api = {
     onStateChanged: (callback: (state: SyncState) => void) => {
       const listener = (_event: any, state: SyncState) => callback(state)
       ipcRenderer.on(IPC_CHANNELS.SYNC_STATE_CHANGED, listener)
-      return () => ipcRenderer.removeListener(IPC_CHANNELS.SYNC_STATE_CHANGED, listener)
+      return (): void => {
+        ipcRenderer.removeListener(IPC_CHANNELS.SYNC_STATE_CHANGED, listener)
+      }
     },
   },
   tuner: {
@@ -93,8 +102,10 @@ const api = {
   ir: {
     /** Nomes gravados nos 8 slots de IR (null = sem nome, usar o do manual). */
     list: (): Promise<(string | null)[]> => ipcRenderer.invoke(IPC_CHANNELS.IR_LIST),
-    /** Escolhe um .wav, confirma e grava no slot (1-8), guardando antes um backup do slot. */
-    import: (slot: number): Promise<IrWriteResult> => ipcRenderer.invoke(IPC_CHANNELS.IR_IMPORT, slot),
+    /** Escolhe um .wav e prepara o slot (1-8); grava só em importConfirm, com o nome escolhido. */
+    import: (slot: number): Promise<ModelImportPreview> => ipcRenderer.invoke(IPC_CHANNELS.IR_IMPORT, slot),
+    /** Grava o IR preparado com `name` (null = desistir), guardando antes uma cópia do slot. */
+    importConfirm: (slot: number, name: string | null): Promise<IrWriteResult> => ipcRenderer.invoke(IPC_CHANNELS.IR_IMPORT_CONFIRM, slot, name),
     /** Restaura o slot: IR anterior (desfazer), original de fábrica ou uma cópia escolhida. */
     restore: (slot: number, mode: 'previous' | 'factory' | 'file'): Promise<IrWriteResult> =>
       ipcRenderer.invoke(IPC_CHANNELS.IR_RESTORE, slot, mode),
@@ -102,6 +113,18 @@ const api = {
     restoreInfo: (): Promise<IrRestoreInfo> => ipcRenderer.invoke(IPC_CHANNELS.IR_RESTORE_INFO),
     /** Salva o IR do slot num .wav; devolve o caminho ou null. */
     export: (slot: number, name: string): Promise<string | null> => ipcRenderer.invoke(IPC_CHANNELS.IR_EXPORT, slot, name),
+  },
+  amp: {
+    /** Nomes gravados nos 9 slots de amp (null = sem nome, usar o do manual). */
+    list: (): Promise<(string | null)[]> => ipcRenderer.invoke(IPC_CHANNELS.AMP_LIST),
+    /** Escolhe um .nam (A2) e converte para o slot (1-9); grava só em importConfirm, com o nome escolhido. */
+    import: (slot: number): Promise<ModelImportPreview> => ipcRenderer.invoke(IPC_CHANNELS.AMP_IMPORT, slot),
+    /** Grava o amp preparado com `name` (null = desistir), guardando antes uma cópia do slot. */
+    importConfirm: (slot: number, name: string | null): Promise<IrWriteResult> => ipcRenderer.invoke(IPC_CHANNELS.AMP_IMPORT_CONFIRM, slot, name),
+    /** Restaura o slot: amp anterior (desfazer), original de fábrica ou uma cópia escolhida. */
+    restore: (slot: number, mode: 'previous' | 'factory' | 'file'): Promise<IrWriteResult> =>
+      ipcRenderer.invoke(IPC_CHANNELS.AMP_RESTORE, slot, mode),
+    restoreInfo: (): Promise<IrRestoreInfo> => ipcRenderer.invoke(IPC_CHANNELS.AMP_RESTORE_INFO),
   },
   screenTuner: {
     /** Liga o bypass (se preciso), libera o áudio e devolve o nome da placa de som do pedal. */

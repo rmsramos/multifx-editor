@@ -30,3 +30,13 @@ describe('presetMeta', () => {
     expect(outsideBankDirty(2, new Set([6]), new Set())).toBeNull()
   })
 })
+
+describe('nomes de amp importado', () => {
+  it('ampCode usa o nome gravado; ampName vira NAM', () => {
+    const names = [null, null, null, 'Peavey 5150 5']
+    expect(ampCode('4RAT_OD · Pro Co RAT', names)).toBe('Peavey 5150 5')
+    expect(ampName('4RAT_OD · Pro Co RAT', names)).toBe('NAM')
+    expect(ampName('1J120_CL · JC-120 Jazz Chorus', names)).toBe('JC-120 Jazz Chorus')
+  })
+})
+

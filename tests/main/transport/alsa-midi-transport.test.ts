@@ -155,7 +155,7 @@ describe('AlsaMidiTransport: loopback', () => {
 describe('AlsaMidiTransport: slots de IR (memória USR)', () => {
   const ACK = [0xf0, 0x00, 0x32, 0x01, 0x08, 0x00, 0x00, 0x00, 0x00, 0x7f, 0x01, 0xf7]
   /** Pedal simulado: interpreta leitura (0x23), escrita (0x22) e apagamento (0x21) sobre 256 KB de USR. */
-  async function fakePedal(t: AlsaMidiTransport, opts: { dropWriteAt?: number } = {}) {
+  async function fakePedal(t: AlsaMidiTransport, opts: { dropWriteAt?: number; storeFails?: boolean } = {}) {
     const { unpackJieli } = await import('../../../src/main/protocol/jieli-pack')
     const usr = Buffer.alloc(0x40000, 0x5a)
     const log: string[] = []
@@ -165,9 +165,18 @@ describe('AlsaMidiTransport: slots de IR (memória USR)', () => {
       const raw = [0x00, 0x59, 0x23, (body.length - 1) & 255, (body.length - 1) >> 8, ...body, ~body.reduce((a, b) => a + b, 0) & 255]
       return [0xf0, ...Array.from(packJieli(raw)).slice(0, Math.ceil((raw.length * 8) / 7)), 0xf7]
     }
+    const staging = Buffer.alloc(0x2000)
     const answer = (f: number[]): number[] | null => {
       const r = Array.from(unpackJieli(f.slice(1, -1)))
-      const off = ((r[7] | (r[8] << 8) | (r[9] << 16) | (r[10] << 24)) >>> 0) - 0x70000000
+      const raw = (r[7] | (r[8] << 8) | (r[9] << 16) | (r[10] << 24)) >>> 0
+      if (r[2] === 0x22 && raw < 0x2000) { Buffer.from(r.slice(14, 14 + (r[11] | (r[12] << 8)))).copy(staging, raw); log.push(`temp ${raw.toString(16)}`); return ACK }
+      if (r[2] === 0x22 && raw === 0xa0000000) { log.push('previa'); return ACK }
+      if (r[2] === 0x22 && raw >= 0xf0000000 && raw < 0xf0000009) {
+        const slot = raw - 0xf0000000; log.push(`guardar ${slot + 1}`)
+        if (opts.storeFails) return ACK
+        usr.fill(0xff, slot * 0x4000, (slot + 1) * 0x4000); staging.copy(usr, slot * 0x4000); return ACK
+      }
+      const off = raw - 0x70000000
       if (r[2] === 0x21) { log.push(`apagar ${off.toString(16)}`); usr.fill(0xff, off, off + 0x1000); return ACK }
       const n = r[11] | (r[12] << 8)
       if (r[2] === 0x22) {
@@ -228,5 +237,20 @@ describe('AlsaMidiTransport: slots de IR (memória USR)', () => {
     expect(calls).toEqual(['lote'])
     expect(heads).toHaveLength(8)
     expect(Buffer.from(heads[7].subarray(0, 4)).toString('latin1')).toBe('CAB\0')
+  })
+
+  const ampData = (seed: number) => { const b = Buffer.alloc(0x4000, seed); b.write('AM2\0', 0, 'latin1'); return b }
+
+  it('writeUsrSlot(amp): apaga os 4 setores do amp e grava 16 KB sem tocar nos vizinhos', async () => {
+    const { AMP_SLOTS } = await import('../../../src/main/protocol/usr-slots')
+    const t = new AlsaMidiTransport()
+    const { usr, log } = await fakePedal(t)
+    await t.writeUsrSlot(AMP_SLOTS, 5, ampData(3))
+    expect(log.filter((l) => l.startsWith('apagar'))).toEqual(['apagar 10000', 'apagar 11000', 'apagar 12000', 'apagar 13000'])
+    expect(usr.subarray(0x10000, 0x14000).equals(ampData(3))).toBe(true)
+    expect(usr[0xffff]).toBe(0x5a); expect(usr[0x14000]).toBe(0x5a)
+    await expect(t.writeUsrSlot(AMP_SLOTS, 10, ampData(3))).rejects.toThrow()
+    await expect(t.writeUsrSlot(AMP_SLOTS, 1, Buffer.alloc(0x4000))).rejects.toThrow(/assinatura/)
+    await expect(t.writeUsrSlot(AMP_SLOTS, 1, slotData(1))).rejects.toThrow()
   })
 })

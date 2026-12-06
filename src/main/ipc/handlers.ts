@@ -13,16 +13,18 @@ import { liveBytesToPreset } from '../protocol/mvave-codec'
 import { PRESET_SLOTS } from '../../shared/constants'
 import type { SystemMode } from '../../shared/types/device'
 import fs from 'fs/promises'
-import { join } from 'path'
+import { basename, join } from 'path'
 import { BackupService } from '../services/backup-service'
 import { SlotService } from '../services/slot-service'
 import { decodePreset } from '../protocol/preset-codec'
 import { parseRestoreFile, type RestoreFile } from '../protocol/restore-file'
 import { decodeAllPresets } from '../protocol/preset-codec'
-import { translate, type Locale } from '../../shared/i18n'
-import type { BackupRestoreResult, IrWriteResult, PresetImportResult } from '../../shared/types/device'
+import { translate, type Locale, type MessageKey } from '../../shared/i18n'
+import type { BackupRestoreResult, IrWriteResult, ModelImportPreview, PresetImportResult } from '../../shared/types/device'
 import { IrService } from '../services/ir-service'
-import { slotDisplayName } from '../protocol/cab-ir'
+import { AmpService } from '../services/amp-service'
+import { ModelSlotService } from '../services/model-slot-service'
+import { IR_SLOTS, headerName, isValidSlot, withSlotName } from '../protocol/usr-slots'
 import { ATKG_SIZE } from '../protocol/atkg'
 
 // Transporte: USB-MIDI via ALSA (validado contra o hardware em 2026-06-10).
@@ -99,6 +101,7 @@ export function registerIpcHandlers(mainWindow: Electron.BrowserWindow, getLocal
   const slotService = new SlotService(transport)
   const backupService = new BackupService(transport, join(app.getPath('userData'), 'backups'))
   const irService = new IrService(transport, join(app.getPath('userData'), 'backups', 'ir'))
+  const ampService = new AmpService(transport, join(app.getPath('userData'), 'backups', 'amp'))
   const t = (key: Parameters<typeof translate>[1], params?: Record<string, string | number>) => translate(getLocale(), key, params)
 
   // Diagnóstico do ciclo de conexão: o scan roda a cada 4s (sonda do renderer),
@@ -230,44 +233,7 @@ export function registerIpcHandlers(mainWindow: Electron.BrowserWindow, getLocal
     })
   })
 
-  ipcMain.handle(IPC_CHANNELS.IR_LIST, async () => withMonitorPaused(() => irService.listNames()))
-
-  /** Confirma, guarda o slot atual num backup e grava. `slotName` = nome que fica no slot. */
-  const writeIr = async (slot: number, data: Uint8Array, current: Buffer, slotName: string | null, detail: string): Promise<IrWriteResult> => {
-    if (current.equals(Buffer.from(data))) return { status: 'unchanged' }
-    const { response } = await dialog.showMessageBox(mainWindow, {
-      type: 'warning',
-      buttons: [t('dialog.irConfirm'), t('dialog.cancel')],
-      defaultId: 1,
-      cancelId: 1,
-      title: t('dialog.irTitle'),
-      message: t('dialog.irMessage', { slot }),
-      detail: [detail, t('dialog.irDetail')].join('\n\n'),
-    })
-    if (response !== 0) return { status: 'cancelled' }
-    const outcome = await withMonitorPaused(() => irService.write(slot, data, current))
-    return outcome.status === 'unchanged' ? outcome : { status: 'written', name: slotName, autoBackup: outcome.autoBackup }
-  }
-  const validSlot = (slot: number) => Number.isInteger(slot) && slot >= 1 && slot <= 8
-
-  ipcMain.handle(IPC_CHANNELS.IR_IMPORT, async (_event, slot: number): Promise<IrWriteResult> => {
-    if (!validSlot(slot)) return { status: 'invalid', reason: 'slot' }
-    const { filePaths } = await dialog.showOpenDialog(mainWindow, {
-      filters: [{ name: t('file.wav'), extensions: ['wav'] }],
-      properties: ['openFile'],
-    })
-    if (filePaths.length === 0) return { status: 'cancelled' }
-    let plan
-    try {
-      const wav = await fs.readFile(filePaths[0])
-      plan = await withMonitorPaused(() => irService.prepareWav(slot, wav, filePaths[0]))
-    } catch (error) {
-      return { status: 'invalid', reason: (error as Error).message }
-    }
-    return writeIr(slot, plan.data, plan.current, plan.name, t('dialog.irImportDetail', { name: plan.name }))
-  })
-
-  // Onde está o tankG_am3_ampCab.bin do usuário (pedido uma vez, lembrado depois).
+  // Onde está o tankG_am3_ampCab.bin do usuário (pedido uma vez, lembrado depois; vale para amps e IRs).
   const factoryPathFile = join(app.getPath('userData'), 'ir-factory.json')
   const readFactoryPath = async (): Promise<string | null> => {
     try {
@@ -279,80 +245,172 @@ export function registerIpcHandlers(mainWindow: Electron.BrowserWindow, getLocal
   const formatDate = (iso: string) =>
     new Date(iso).toLocaleString(getLocale(), { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })
 
-  ipcMain.handle(IPC_CHANNELS.IR_RESTORE_INFO, async () => {
-    const path = await readFactoryPath()
-    const factoryKnown = path !== null && (await fs.access(path).then(() => true, () => false))
-    return { ...(await irService.restoreInfo()), factoryKnown }
-  })
+  /**
+   * Handlers de um tipo de slot de modelo (amp ou IR): listar nomes, importar, restaurar (anterior, fábrica,
+   * cópia) e o que o menu Restaurar oferece. Os textos vêm das chaves `<grupo>.<tipo><Sufixo>`.
+   */
+  const registerModelSlots = (cfg: {
+    kind: 'ir' | 'amp'
+    service: ModelSlotService
+    channels: { list: string; import: string; importConfirm: string; restore: string; restoreInfo: string }
+    importFilter: { name: string; extensions: string[] }
+    prepare: (slot: number, file: Buffer, path: string) => Promise<{ data: Uint8Array; current: Buffer; name: string; includesCab?: boolean }>
+  }) => {
+    const { kind, service } = cfg
+    const k = (group: string, suffix: string) => `${group}.${kind}${suffix}` as MessageKey
+    const validSlot = (slot: number) => isValidSlot(service.slotKind, slot)
 
-  ipcMain.handle(IPC_CHANNELS.IR_RESTORE, async (_event, slot: number, mode: 'previous' | 'factory' | 'file' = 'file'): Promise<IrWriteResult> => {
-    if (!validSlot(slot)) return { status: 'invalid', reason: 'slot' }
-
-    if (mode === 'previous') {
-      const outcome = await withMonitorPaused(() =>
-        irService.undo(slot, async (date, name) => {
-          const { response } = await dialog.showMessageBox(mainWindow, {
-            type: 'warning',
-            buttons: [t('dialog.irConfirm'), t('dialog.cancel')],
-            defaultId: 1,
-            cancelId: 1,
-            title: t('dialog.irTitle'),
-            message: t('dialog.irMessage', { slot }),
-            detail: [t('dialog.irRestorePrevious', { date: formatDate(date), name: name ?? t('dialog.irNoName') }), t('dialog.irDetail')].join('\n\n'),
-          })
-          return response === 0
-        })
-      )
-      if (outcome.status === 'none') return { status: 'invalid', reason: 'sem cópia anterior', code: 'none' }
-      if (outcome.status === 'cancelled') return outcome
-      return { status: 'written', name: outcome.name, autoBackup: outcome.autoBackup }
+    /** Confirma, guarda o slot atual numa cópia e grava. `slotName` = nome que fica no slot. */
+    const confirmAndWrite = async (slot: number, data: Uint8Array, current: Buffer, slotName: string | null, detail: string): Promise<IrWriteResult> => {
+      if (current.equals(Buffer.from(data))) return { status: 'unchanged' }
+      const { response } = await dialog.showMessageBox(mainWindow, {
+        type: 'warning',
+        buttons: [t(k('dialog', 'Confirm')), t('dialog.cancel')],
+        defaultId: 1,
+        cancelId: 1,
+        title: t(k('dialog', 'Title')),
+        message: t(k('dialog', 'Message'), { slot }),
+        detail: [detail, t(k('dialog', 'Detail'))].join('\n\n'),
+      })
+      if (response !== 0) return { status: 'cancelled' }
+      const outcome = await withMonitorPaused(() => service.write(slot, data, current))
+      return outcome.status === 'unchanged' ? outcome : { status: 'written', name: slotName, autoBackup: outcome.autoBackup }
     }
 
-    let source: ReturnType<typeof irService.restoreData>
-    if (mode === 'factory') {
-      // Usa o arquivo lembrado; se não houver (ou sumiu/mudou), pede uma vez e lembra.
-      let path = await readFactoryPath()
-      let file = path ? await fs.readFile(path).catch(() => null) : null
-      let parsed = file ? (() => { try { return irService.restoreData(slot, path!, file!) } catch { return null } })() : null
-      if (!parsed || parsed.kind !== 'factory') {
-        const { filePaths } = await dialog.showOpenDialog(mainWindow, {
-          title: t('dialog.irFactoryPick'),
-          filters: [{ name: t('file.irFactory'), extensions: ['bin'] }],
-          properties: ['openFile'],
-        })
-        if (filePaths.length === 0) return { status: 'cancelled' }
-        path = filePaths[0]
-        file = await fs.readFile(path)
-        try {
-          parsed = irService.restoreData(slot, path, file)
-        } catch {
-          parsed = null
-        }
-        if (!parsed || parsed.kind !== 'factory') return { status: 'invalid', reason: 'não é o arquivo de fábrica', code: 'factory' }
-        await fs.writeFile(factoryPathFile, JSON.stringify({ path }))
-      }
-      source = parsed
-    } else {
-      const { filePaths } = await dialog.showOpenDialog(mainWindow, {
-        defaultPath: join(app.getPath('userData'), 'backups', 'ir'),
-        filters: [{ name: t('file.irBackup'), extensions: ['bin'] }],
-        properties: ['openFile'],
-      })
+    ipcMain.handle(cfg.channels.list, async () => withMonitorPaused(() => service.listNames()))
+
+    // Importação em duas etapas: o arquivo é lido e convertido aqui; a gravação espera o nome escolhido na tela.
+    let pending: { slot: number; data: Uint8Array; current: Buffer } | null = null
+
+    ipcMain.handle(cfg.channels.import, async (_event, slot: number): Promise<ModelImportPreview> => {
+      pending = null
+      if (!validSlot(slot)) return { status: 'invalid', reason: 'slot' }
+      const { filePaths } = await dialog.showOpenDialog(mainWindow, { filters: [cfg.importFilter], properties: ['openFile'] })
       if (filePaths.length === 0) return { status: 'cancelled' }
       try {
-        source = irService.restoreData(slot, filePaths[0], await fs.readFile(filePaths[0]))
+        const file = await fs.readFile(filePaths[0])
+        const plan = await withMonitorPaused(() => cfg.prepare(slot, file, filePaths[0]))
+        pending = { slot, data: plan.data, current: plan.current }
+        return {
+          status: 'ready',
+          name: plan.name,
+          nameMax: service.slotKind.nameMax,
+          currentName: headerName(service.slotKind, plan.current),
+          fileName: basename(filePaths[0]),
+          includesCab: plan.includesCab ?? false,
+        }
       } catch (error) {
         return { status: 'invalid', reason: (error as Error).message }
       }
-    }
-    const name = slotDisplayName(source.data)
-    const current = await withMonitorPaused(() => irService.readSlot(slot))
-    return writeIr(slot, source.data, current, name, t(source.kind === 'factory' ? 'dialog.irRestoreFactory' : 'dialog.irRestoreSlot'))
+    })
+
+    /** Segunda etapa: grava o que foi preparado com o nome escolhido (null = desistiu). */
+    ipcMain.handle(cfg.channels.importConfirm, async (_event, slot: number, name: string | null): Promise<IrWriteResult> => {
+      const plan = pending
+      pending = null
+      if (name === null) return { status: 'cancelled' }
+      if (!plan || plan.slot !== slot) return { status: 'invalid', reason: 'importação expirada' }
+      let data: Uint8Array
+      try {
+        data = withSlotName(service.slotKind, plan.data, name)
+      } catch (error) {
+        return { status: 'invalid', reason: (error as Error).message }
+      }
+      if (plan.current.equals(Buffer.from(data))) return { status: 'unchanged' }
+      const outcome = await withMonitorPaused(() => service.write(slot, data, plan.current))
+      return outcome.status === 'unchanged' ? outcome : { status: 'written', name: headerName(service.slotKind, data), autoBackup: outcome.autoBackup }
+    })
+
+    ipcMain.handle(cfg.channels.restoreInfo, async () => {
+      const path = await readFactoryPath()
+      const factoryKnown = path !== null && (await fs.access(path).then(() => true, () => false))
+      return { ...(await service.restoreInfo()), factoryKnown }
+    })
+
+    ipcMain.handle(cfg.channels.restore, async (_event, slot: number, mode: 'previous' | 'factory' | 'file' = 'file'): Promise<IrWriteResult> => {
+      if (!validSlot(slot)) return { status: 'invalid', reason: 'slot' }
+
+      if (mode === 'previous') {
+        const outcome = await withMonitorPaused(() =>
+          service.undo(slot, async (date, name) => {
+            const { response } = await dialog.showMessageBox(mainWindow, {
+              type: 'warning',
+              buttons: [t(k('dialog', 'Confirm')), t('dialog.cancel')],
+              defaultId: 1,
+              cancelId: 1,
+              title: t(k('dialog', 'Title')),
+              message: t(k('dialog', 'Message'), { slot }),
+              detail: [t(k('dialog', 'RestorePrevious'), { date: formatDate(date), name: name ?? t(k('dialog', 'NoName')) }), t(k('dialog', 'Detail'))].join('\n\n'),
+            })
+            return response === 0
+          })
+        )
+        if (outcome.status === 'none') return { status: 'invalid', reason: 'sem cópia anterior', code: 'none' }
+        if (outcome.status === 'cancelled') return outcome
+        return { status: 'written', name: outcome.name, autoBackup: outcome.autoBackup }
+      }
+
+      let source: ReturnType<ModelSlotService['restoreData']>
+      if (mode === 'factory') {
+        // Usa o arquivo lembrado; se não houver (ou sumiu/mudou), pede uma vez e lembra.
+        let path = await readFactoryPath()
+        let file = path ? await fs.readFile(path).catch(() => null) : null
+        let parsed = file ? (() => { try { return service.restoreData(slot, path!, file!) } catch { return null } })() : null
+        if (!parsed || parsed.kind !== 'factory') {
+          const { filePaths } = await dialog.showOpenDialog(mainWindow, {
+            title: t('dialog.irFactoryPick'),
+            filters: [{ name: t('file.irFactory'), extensions: ['bin'] }],
+            properties: ['openFile'],
+          })
+          if (filePaths.length === 0) return { status: 'cancelled' }
+          path = filePaths[0]
+          file = await fs.readFile(path)
+          try {
+            parsed = service.restoreData(slot, path, file)
+          } catch {
+            parsed = null
+          }
+          if (!parsed || parsed.kind !== 'factory') return { status: 'invalid', reason: 'não é o arquivo de fábrica', code: 'factory' }
+          await fs.writeFile(factoryPathFile, JSON.stringify({ path }))
+        }
+        source = parsed
+      } else {
+        const { filePaths } = await dialog.showOpenDialog(mainWindow, {
+          defaultPath: join(app.getPath('userData'), 'backups', kind),
+          filters: [{ name: t(k('file', 'Backup')), extensions: ['bin'] }],
+          properties: ['openFile'],
+        })
+        if (filePaths.length === 0) return { status: 'cancelled' }
+        try {
+          source = service.restoreData(slot, filePaths[0], await fs.readFile(filePaths[0]))
+        } catch (error) {
+          return { status: 'invalid', reason: (error as Error).message }
+        }
+      }
+      const name = headerName(service.slotKind, source.data)
+      const current = await withMonitorPaused(() => service.readSlot(slot))
+      return confirmAndWrite(slot, source.data, current, name, t(k('dialog', source.kind === 'factory' ? 'RestoreFactory' : 'RestoreSlot')))
+    })
+  }
+
+  registerModelSlots({
+    kind: 'ir',
+    service: irService,
+    channels: { list: IPC_CHANNELS.IR_LIST, import: IPC_CHANNELS.IR_IMPORT, importConfirm: IPC_CHANNELS.IR_IMPORT_CONFIRM, restore: IPC_CHANNELS.IR_RESTORE, restoreInfo: IPC_CHANNELS.IR_RESTORE_INFO },
+    importFilter: { name: t('file.wav'), extensions: ['wav'] },
+    prepare: (slot, file, path) => irService.prepareWav(slot, file, path),
   })
 
+  registerModelSlots({
+    kind: 'amp',
+    service: ampService,
+    channels: { list: IPC_CHANNELS.AMP_LIST, import: IPC_CHANNELS.AMP_IMPORT, importConfirm: IPC_CHANNELS.AMP_IMPORT_CONFIRM, restore: IPC_CHANNELS.AMP_RESTORE, restoreInfo: IPC_CHANNELS.AMP_RESTORE_INFO },
+    importFilter: { name: t('file.nam'), extensions: ['nam'] },
+    prepare: (slot, file, path) => ampService.prepareNam(slot, file, path),
+  })
 
   ipcMain.handle(IPC_CHANNELS.IR_EXPORT, async (_event, slot: number, name: string): Promise<string | null> => {
-    if (!validSlot(slot)) return null
+    if (!isValidSlot(IR_SLOTS, slot)) return null
     const { filePath } = await dialog.showSaveDialog(mainWindow, {
       defaultPath: `ir${slot}-${name.replace(/[^\w .-]+/g, '_')}.wav`,
       filters: [{ name: t('file.wav'), extensions: ['wav'] }],

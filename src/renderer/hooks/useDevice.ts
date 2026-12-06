@@ -25,13 +25,16 @@ export function useDevice() {
     return unsubscribe
   }, [])
 
-  // Nomes gravados nos slots de IR (IRs importados): usados no seletor de gabinete e no Rig.
-  // Falhar aqui não atrapalha o resto: ficam os nomes do manual até a aba IRs ler de novo.
+  // Nomes gravados nos slots de amp e de IR (modelos importados): usados nos seletores, na faixa e no Rig.
+  // Falhar aqui não atrapalha o resto: ficam os nomes do manual até a aba Modelos ler de novo.
   const loadIrNames = () => {
     window.tankGApi.ir
       .list()
       .then((names) => usePresetStore.getState().setIrNames(names))
       .catch((error) => console.error('Falha ao ler os nomes dos IRs:', error))
+      .then(() => window.tankGApi.amp.list())
+      .then((names) => usePresetStore.getState().setAmpNames(names))
+      .catch((error) => console.error('Falha ao ler os nomes dos amps:', error))
   }
 
   // Ao conectar: carrega os 36 presets reais do pedal — exceto se houver edições
@@ -40,6 +43,7 @@ export function useDevice() {
     if (connectionStatus !== 'connected') {
       // Outro pedal pode ser conectado depois: os nomes dos IRs são lidos de novo.
       usePresetStore.getState().setIrNames([])
+      usePresetStore.getState().setAmpNames([])
       return
     }
     const { isDirty, isCurrentDirty, showToast } = usePresetStore.getState()

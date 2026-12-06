@@ -177,6 +177,9 @@ interface PresetStore {
   /** Nomes gravados nos 8 slots de IR (null = sem nome); vazio até ler o pedal. */
   irNames: (string | null)[]
   setIrNames: (names: (string | null)[]) => void
+  /** Nomes gravados nos 9 slots de amp (amps importados); null = nome do manual. */
+  ampNames: (string | null)[]
+  setAmpNames: (names: (string | null)[]) => void
 
   syncState: SyncState
   setSyncState: (state: SyncState) => void
@@ -434,6 +437,8 @@ export const usePresetStore = create<PresetStore>((set, get) => ({
   setBackupBusy: (backupBusy) => set({ backupBusy }),
   irNames: [],
   setIrNames: (irNames) => set({ irNames }),
+  ampNames: [],
+  setAmpNames: (ampNames) => set({ ampNames }),
 
   syncState: 'synced',
   setSyncState: (syncState) => set({ syncState }),

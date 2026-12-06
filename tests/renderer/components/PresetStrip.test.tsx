@@ -23,6 +23,10 @@ describe('PresetStrip', () => {
     onSelect: vi.fn(),
     onImport: vi.fn(),
     onExport: vi.fn(),
+    backupDisabled: false,
+    onBackupExport: vi.fn(),
+    onBackupRestore: vi.fn(),
+    onBackupFactory: vi.fn(),
   })
 
   it('mostra os 4 presets do banco ativo, com o ativo marcado e o código do amp', () => {

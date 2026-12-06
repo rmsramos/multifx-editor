@@ -1,5 +1,5 @@
 import type { AmpType, PresetSlot } from '@shared/types/preset'
-import { IR_CAB_SLOTS, PRESET_SLOTS } from '@shared/constants'
+import { AMP_TYPES, IR_CAB_SLOTS, PRESET_SLOTS } from '@shared/constants'
 
 export type DirtyKind = 'ui' | 'pedal'
 
@@ -11,13 +11,23 @@ export function presetIndex(bank: number, slot: PresetSlot): number {
 const SEP = ' · '
 
 /** "4RAT_OD · Pro Co RAT" → "4RAT_OD" (código do manual). */
-export function ampCode(type: AmpType | string): string {
-  return type.split(SEP)[0]
+export function ampCode(type: AmpType | string, ampNames: readonly (string | null)[] = []): string {
+  return storedAmpName(type, ampNames) ?? type.split(SEP)[0]
 }
 
-/** "4RAT_OD · Pro Co RAT" → "Pro Co RAT" (equipamento que inspira o modelo). */
-export function ampName(type: AmpType | string): string {
+/**
+ * "4RAT_OD · Pro Co RAT" → "Pro Co RAT" (equipamento que inspira o modelo). Amp importado: "NAM", porque o
+ * equipamento original do slot não vale mais.
+ */
+export function ampName(type: AmpType | string, ampNames: readonly (string | null)[] = []): string {
+  if (storedAmpName(type, ampNames)) return 'NAM'
   return type.split(SEP)[1] ?? type
+}
+
+/** Nome gravado no slot do amp (amp importado) ou null. `ampNames` = nomes lidos do pedal, índice 0 = slot 1. */
+function storedAmpName(type: AmpType | string, ampNames: readonly (string | null)[]): string | null {
+  const index = (AMP_TYPES as readonly string[]).indexOf(type)
+  return index >= 0 ? (ampNames[index] ?? null) : null
 }
 
 /**

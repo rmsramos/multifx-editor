@@ -44,7 +44,7 @@ export function cabCones(irCab: number): number {
 }
 
 /** O que a pedaleira desenha, na ordem fixa do Tank-G: Gate → Amp → Mod → Delay → Reverb → Cab. */
-export function rigBlocks(p: Preset, irNames: readonly (string | null)[] = []): RigBlock[] {
+export function rigBlocks(p: Preset, irNames: readonly (string | null)[] = [], ampNames: readonly (string | null)[] = []): RigBlock[] {
   const mod = blockParam(p.mod.fx, MOD_TYPES)
   const delay = blockParam(p.delay.mix, DELAY_TYPES)
   const reverb = blockParam(p.reverb.decay, REVERB_TYPES)
@@ -55,7 +55,7 @@ export function rigBlocks(p: Preset, irNames: readonly (string | null)[] = []): 
     },
     {
       key: 'amp', color: MODULE_COLORS.amp, active: p.amp.enabled, toggleable: true, enabled: p.amp.enabled,
-      typeLabel: ampCode(p.amp.type),
+      typeLabel: ampCode(p.amp.type, ampNames),
       knobs: [p.amp.gain, p.amp.treble, p.amp.middle, p.amp.bass, p.amp.volume].map(full),
     },
     {

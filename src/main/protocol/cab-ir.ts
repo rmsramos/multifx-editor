@@ -3,6 +3,8 @@
  * `CAB\0`, nome 14 B, +0x12 formato (2 = 2048 amostras), +0x13 nível, 2048 amostras int24 LE mono 44,1 kHz,
  * depois 2028 B que não dependem do IR (mantidos como estão no slot).
  */
+import { headerName, IR_SLOTS, sanitizeName } from './usr-slots'
+
 export const IR_SLOT_SIZE = 0x2000
 export const IR_SAMPLES = 2048
 export const IR_SAMPLE_RATE = 44100
@@ -41,10 +43,7 @@ export function resample(x: Float32Array, from: number, to: number): Float32Arra
 }
 
 /** Nome em ASCII imprimível (acentos viram a letra base), espaços simples, até 14 caracteres. */
-function asciiName(name: string): string {
-  const clean = name.normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^\x20-\x7e]/g, '').replace(/\s+/g, ' ').trim()
-  return (clean || 'IR').slice(0, 14)
-}
+const asciiName = (name: string) => sanitizeName(name, 14) || 'IR'
 
 /** Monta os 8 KB do slot a partir de amostras já em 44,1 kHz. `tail` = os bytes finais atuais do slot. */
 export function buildCabSlot(samples44k: Float32Array, name: string, tail: Uint8Array): Uint8Array {
@@ -78,13 +77,7 @@ export interface CabSlot {
 
 /** Nome gravado no cabeçalho, se for texto ASCII imprimível; zeros ou lixo binário → null. */
 export function slotDisplayName(header: Uint8Array): string | null {
-  if (header.length < 18 || header[0] !== 0x43 || header[1] !== 0x41 || header[2] !== 0x42 || header[3] !== 0) return null
-  const field = Array.from(header.subarray(4, 18)), end = field.indexOf(0)
-  const used = end < 0 ? field : field.slice(0, end)
-  if (used.length === 0 || used.some((b) => b < 0x20 || b > 0x7e)) return null
-  if (end >= 0 && field.slice(end).some((b) => b !== 0)) return null
-  const s = String.fromCharCode(...used).trim()
-  return s || null
+  return headerName(IR_SLOTS, header)
 }
 
 export function parseCabSlot(slot: Uint8Array): CabSlot {

@@ -57,3 +57,12 @@ describe('rigBlocks: nome do gabinete', () => {
     expect(rigBlocks({ ...p, irCab: 0 }, ['x']).find((b) => b.key === 'cab')?.typeLabel).toBe('Off')
   })
 })
+
+describe('rigBlocks: nome do amp importado', () => {
+  it('usa o nome gravado no slot do amp', () => {
+    const p = { ...base(), amp: { ...base().amp, type: '5VAVE_HTS · ODRIVE-TS (hi-gain)' as const } }
+    expect(rigBlocks(p).find((b) => b.key === 'amp')?.typeLabel).toBe('5VAVE_HTS')
+    expect(rigBlocks(p, [], [null, null, null, null, 'Peavey 5150 5']).find((b) => b.key === 'amp')?.typeLabel).toBe('Peavey 5150 5')
+  })
+})
+

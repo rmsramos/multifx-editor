@@ -43,6 +43,22 @@ export type IrWriteResult =
   | { status: 'unchanged' }
   | { status: 'written'; name: string | null; autoBackup: string }
 
+/** Primeira etapa de importar um amp ou IR: arquivo lido e convertido, falta confirmar o nome. */
+export type ModelImportPreview =
+  | { status: 'cancelled' }
+  | { status: 'invalid'; reason: string }
+  | {
+      status: 'ready'
+      /** Nome sugerido (do modelo ou do arquivo), já em ASCII e no tamanho do slot. */
+      name: string
+      nameMax: number
+      /** Nome gravado hoje no slot (null = original sem nome). */
+      currentName: string | null
+      fileName: string
+      /** Modelo NAM que já inclui a caixa: o IR CAB dos presets deve ficar desligado. */
+      includesCab: boolean
+    }
+
 /** O que o menu Restaurar de um IR pode oferecer. */
 export interface IrRestoreInfo {
   /** Data (ISO) da cópia anterior de cada slot (índice 0 = slot 1); null = nada a desfazer. */

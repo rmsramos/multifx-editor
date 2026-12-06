@@ -5,6 +5,7 @@ import { ampCode, dirtyKind, presetIndex } from '../presetMeta'
 import { toHex } from './LedPicker'
 import DirtyDot from './DirtyDot'
 import { useTranslation } from '../i18n'
+import { usePresetStore } from '../stores/preset-store'
 
 interface PresetMapPopoverProps {
   presets: Preset[]
@@ -25,6 +26,7 @@ export default function PresetMapPopover({
   presets, currentBank, currentSlot, dirtyIndices, pedalDirtyIndices, anchorRef, onSelect, onClose,
 }: PresetMapPopoverProps) {
   const { t } = useTranslation()
+  const ampNames = usePresetStore((s) => s.ampNames)
   const rootRef = useRef<HTMLDivElement>(null)
 
   useEffect(() => {
@@ -94,7 +96,7 @@ export default function PresetMapPopover({
                 style={{ backgroundColor: toHex(preset.color) }}
               />
               <span className="font-semibold tabular-nums text-tank-text">{bank}{slot}</span>
-              <span className="truncate">{ampCode(preset.amp.type)}</span>
+              <span className="truncate">{ampCode(preset.amp.type, ampNames)}</span>
               {kind && <DirtyDot kind={kind} />}
             </button>
           )
