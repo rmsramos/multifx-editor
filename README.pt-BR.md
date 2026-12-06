@@ -4,11 +4,13 @@ Editor desktop para Linux do pedal multi-efeitos M-VAVE Tank G. Não oficial.
 
 [Read in English](README.md)
 
-![MultiFX Editor no modo Painel, editando o preset 8D](docs/images/app-050-panel-pt-br.png)
+![MultiFX Editor no modo Painel, editando o preset 8D](docs/images/app-060-panel-pt-br.png)
 
-![MultiFX Editor no modo Rig: a cadeia de sinal desenhada como pedaleira](docs/images/app-050-rig-pt-br.png)
+![MultiFX Editor no modo Rig: a cadeia de sinal desenhada como pedaleira](docs/images/app-060-rig-pt-br.png)
 
-![Afinador na tela mostrando a corda Mi grave afinada, com a nota, as luzes de afinação e as seis cordas](docs/images/app-050-tuner-pt-br.png)
+![Afinador na tela mostrando a corda Mi grave afinada, com a nota, as luzes de afinação e as seis cordas](docs/images/app-060-tuner-pt-br.png)
+
+![Aba Modelos com os 9 slots de amp do pedal, com Importar .nam e Restaurar em cada slot e um link para buscar amps no TONE3000](docs/images/app-060-models-pt-br.png)
 
 > [!NOTE]
 > Projeto independente, não é afiliado nem endossado pela M-VAVE. "M-VAVE" e "Tank G" são marcas dos seus titulares, citadas apenas para indicar compatibilidade. Os nomes de amplificadores e gabinetes identificam os equipamentos que inspiram os modelos do pedal e pertencem aos seus titulares.
@@ -22,12 +24,13 @@ Editor desktop para Linux do pedal multi-efeitos M-VAVE Tank G. Não oficial.
 - Edição dos módulos AMP, MOD, Delay, Reverb, IR Cab e Noise Gate
 - Dois modos de visualização: Painel (um card por módulo) e Rig (a cadeia de sinal desenhada como pedaleira)
 - Seletor de cor do LED
-- Backup e restauração dos 36 presets em arquivos `.atkg`, o mesmo formato do app oficial (antes de restaurar, o app guarda uma cópia dos presets atuais)
+- Backup e restauração dos 36 presets em arquivos `.atkg`, o mesmo formato do app oficial (antes de restaurar, o app guarda uma cópia dos presets atuais). Os presets de fábrica podem ser restaurados com o arquivo da instalação do app oficial para Windows (não incluído), e o `backup.json` do M-UPGRADE também é aceito
 - Importação de amps a partir de modelos NAM A2 (no formato lite do pedal) e importação e exportação de IRs de gabinete em `.wav`, com nome editável, cópia de cada slot antes de gravar e restauração do modelo anterior ou de fábrica
 - Importação e exportação de um preset em `.tkg` (formato do app oficial) ou JSON
 - Salvar um preset em outro slot ou trocar dois presets de lugar
 - Afinador na tela, com nota e luzes de afinação, pelo áudio USB do pedal (liga o bypass enquanto estiver aberto, sem silenciar o som)
 - Afinador do pedal e bypass controlados pelo app
+- Chave para tirar o som do computador da gravação USB do pedal (Áudio USB ▾)
 - Sincronização nos dois sentidos com o pedal
 - Interface em inglês e português do Brasil
 
