@@ -140,6 +140,16 @@ describe('ModelsView: amps', () => {
     expect(within(ampRow(1)).queryByRole('button', { name: /Export/ })).toBeNull()
   })
 
+  it('atalho para o TONE3000: abre a busca já filtrada em amps A2 lite, e a de gabinetes na aba de IRs', async () => {
+    render(<ModelsView connected currentAmp={1} currentIr={0} presetLabel="1A" />)
+    await screen.findByText('Peavey 5150 5')
+    const amps = screen.getByRole('link', { name: 'Find amps on TONE3000' })
+    expect(amps).toHaveAttribute('href', 'https://www.tone3000.com/search?gears=amp_amp-cab&sizes=lite&architecture=2')
+    expect(amps).toHaveAttribute('target', '_blank')
+    await showIrs()
+    expect(screen.getByRole('link', { name: 'Find IRs on TONE3000' })).toHaveAttribute('href', 'https://www.tone3000.com/search?gears=cab')
+  })
+
   it('importar .nam: nome editável (13 caracteres), aviso da caixa, trava a tela enquanto grava', async () => {
     let finish!: (v: unknown) => void
     amp.import.mockResolvedValue(ready({ name: 'Peavey 5150_4', nameMax: 13, fileName: 'x.nam', includesCab: true }))

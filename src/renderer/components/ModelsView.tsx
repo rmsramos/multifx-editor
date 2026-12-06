@@ -24,9 +24,15 @@ const FACTORY: Record<SlotKind, { id: number; name: string; code: string }[]> = 
   ir: IR_CAB_SLOTS.filter((s) => s.id > 0).map((s) => ({ id: s.id, name: `${s.name} (${s.size})`, code: s.name.split(' ')[0] })),
 }
 
+// Busca no site já filtrada (amps e amp + caixa, A2, versão lite). O usuário baixa e importa pelo fluxo normal.
+const TONE3000_SEARCH = {
+  amp: 'https://www.tone3000.com/search?gears=amp_amp-cab&sizes=lite&architecture=2',
+  ir: 'https://www.tone3000.com/search?gears=cab',
+} as const
+
 const TEXT = {
-  amp: { title: 'models.ampTitle', hint: 'models.ampHint', readFailed: 'models.ampReadFailed', import: 'models.ampImport', restoreTitle: 'models.ampRestoreTitle', color: MODULE_COLORS.amp },
-  ir: { title: 'ir.title', hint: 'ir.hint', readFailed: 'ir.readFailed', import: 'ir.import', restoreTitle: 'ir.restoreTitle', color: MODULE_COLORS.irCab },
+  amp: { title: 'models.ampTitle', hint: 'models.ampHint', search: 'models.ampSearch', searchHint: 'models.ampSearchHint', readFailed: 'models.ampReadFailed', import: 'models.ampImport', restoreTitle: 'models.ampRestoreTitle', color: MODULE_COLORS.amp },
+  ir: { title: 'ir.title', hint: 'ir.hint', search: 'ir.search', searchHint: 'ir.searchHint', readFailed: 'ir.readFailed', import: 'ir.import', restoreTitle: 'ir.restoreTitle', color: MODULE_COLORS.irCab },
 } as const
 
 /** Aba Modelos: os 9 amps ou os 8 IRs de gabinete do pedal (um por vez), com importar, restaurar e (IR) exportar. */
@@ -103,6 +109,12 @@ function SlotList({ kind, slots, connected, current, presetLabel }: {
       <div>
         <h2 id={`models-${kind}`} className="text-base font-semibold">{t(text.title)}</h2>
         <p className="mt-1 max-w-[46rem] text-xs leading-relaxed text-tank-muted">{t(text.hint)}</p>
+        <p className="mt-1 max-w-[46rem] text-xs leading-relaxed text-tank-muted">
+          <a href={TONE3000_SEARCH[kind]} target="_blank" rel="noreferrer" className="font-medium underline underline-offset-2 hover:brightness-125 focus-visible:outline focus-visible:outline-2" style={{ color: text.color }}>
+            {t(text.search)}
+          </a>{' '}
+          {t(text.searchHint)}
+        </p>
       </div>
       {connected && slots.state === 'failed' && <p role="alert" className="text-sm text-red-400">{t(text.readFailed)}</p>}
       <ol aria-label={t(text.title)} className="rounded-md border border-tank-border bg-tank-card divide-y divide-tank-border">
