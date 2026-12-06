@@ -23,6 +23,7 @@ Editor desktop para Linux do pedal multi-efeitos M-VAVE Tank G. Não oficial.
 - Dois modos de visualização: Painel (um card por módulo) e Rig (a cadeia de sinal desenhada como pedaleira)
 - Seletor de cor do LED
 - Backup e restauração dos 36 presets em arquivos `.atkg`, o mesmo formato do app oficial (antes de restaurar, o app guarda uma cópia dos presets atuais)
+- Importação de amps a partir de modelos NAM A2 (no formato lite do pedal) e importação e exportação de IRs de gabinete em `.wav`, com nome editável, cópia de cada slot antes de gravar e restauração do modelo anterior ou de fábrica
 - Importação e exportação de um preset em `.tkg` (formato do app oficial) ou JSON
 - Salvar um preset em outro slot ou trocar dois presets de lugar
 - Afinador na tela, com nota e luzes de afinação, pelo áudio USB do pedal (liga o bypass enquanto estiver aberto, sem silenciar o som)

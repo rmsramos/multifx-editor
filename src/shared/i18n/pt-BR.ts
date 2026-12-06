@@ -216,7 +216,7 @@ export const ptBR: Record<MessageKey, string> = {
   'file.ampBackup': 'Cópia de amp ou arquivo de fábrica (.bin)',
   'dialog.ampTitle': 'Trocar amp',
   'dialog.ampMessage': 'Substituir o amp {slot} no pedal?',
-  'dialog.ampDetail': 'Todos os presets que usam este amp vão soar diferente. Antes, o app guarda uma cópia do amp atual. A gravação leva uns 20 segundos.',
+  'dialog.ampDetail': 'Todos os presets que usam este amp vão soar diferente. Antes, o app guarda uma cópia do amp atual. A gravação leva uns 20 segundos e, se este amp estiver tocando, o som fica mudo por alguns segundos.',
   'dialog.ampConfirm': 'Substituir',
   'dialog.ampIncludesCab': 'Este modelo já inclui a caixa (amp e gabinete). Nos presets que usam este amp, deixe o IR CAB desligado para não somar duas caixas.',
   'dialog.ampRestorePrevious': 'Volta ao amp que estava no slot até {date}: {name}.',

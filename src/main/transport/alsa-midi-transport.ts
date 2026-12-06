@@ -359,11 +359,6 @@ export class AlsaMidiTransport implements Transport {
    * Volta a carregar no som o amp do preset ativo (o slot regravado só é lido de novo quando o amp é
    * escolhido). Sem preset ativo (bypass) não faz nada.
    */
-  async reloadLiveAmp(): Promise<void> {
-    const active = await this.readActivePreset()
-    if (active) await this.writeParam(5, active[5])
-  }
-
   private async areaWriteAck(frame: Uint8Array, what: string, timeoutS = AREA_WRITE_TIMEOUT_S): Promise<void> {
     for (let attempt = 0; attempt < 3; attempt++) if ((await this.sendAndReceive(frame, timeoutS)).some(isAck)) return
     throw new Error(`Sem ACK ao ${what}`)

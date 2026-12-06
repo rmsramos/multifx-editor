@@ -23,6 +23,7 @@ Linux desktop editor for the M-VAVE Tank G multi-effects pedal. Unofficial.
 - Two views: Panel (one card per module) and Rig (the signal chain drawn as a pedalboard)
 - LED color picker
 - Backup and restore of all 36 presets in `.atkg` files, the same format as the official app (the app saves a copy of the current presets before restoring)
+- Amp import from NAM A2 models (the pedal's lite format) and cabinet IR import and export as `.wav`, with an editable name, a copy of each slot before writing, and restore to the previous or factory model
 - Single preset import and export as `.tkg` (the official app format) or JSON
 - Save a preset to another slot, or swap two presets
 - On-screen tuner with note and tuning lights, using the pedal's USB audio (turns bypass on while open; the sound is not muted)

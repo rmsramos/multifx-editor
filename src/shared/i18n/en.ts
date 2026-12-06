@@ -214,7 +214,7 @@ export const en = {
   'file.ampBackup': 'Amp copy or factory file (.bin)',
   'dialog.ampTitle': 'Replace amp',
   'dialog.ampMessage': 'Replace amp {slot} on the pedal?',
-  'dialog.ampDetail': 'Every preset that uses this amp will sound different. The app first keeps a copy of the current amp. Writing takes about 20 seconds.',
+  'dialog.ampDetail': 'Every preset that uses this amp will sound different. The app first keeps a copy of the current amp. Writing takes about 20 seconds, and if this amp is playing, the sound mutes for a few seconds.',
   'dialog.ampConfirm': 'Replace',
   'dialog.ampIncludesCab': 'This model already includes the cabinet (amp and cab). In presets that use this amp, keep IR CAB off so you don\'t stack two cabinets.',
   'dialog.ampRestorePrevious': 'Goes back to the amp that was in the slot until {date}: {name}.',

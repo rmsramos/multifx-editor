@@ -354,5 +354,49 @@ Formato de um slot de IR (8192 bytes), lido dos IRs de fábrica:
 | 0x14 | amostras int24 little-endian, mono, 44,1 kHz |
 | depois | 2028 bytes que não dependem do IR (o app mantém os que já estão no slot) |
 
-O MultiFX Editor grava só nos slots de IR (o transporte recusa outros endereços) e guarda uma cópia do slot
-antes de cada gravação.
+O MultiFX Editor grava só nos slots de amp e de IR (o transporte recusa outros endereços), confere o
+cabeçalho (`AM2\0`/`NAM\0` nos amps, `CAB\0` nos IRs), relê o slot no fim e guarda uma cópia dele antes de
+cada gravação.
+
+## Amps NAM no slot de amp (2026-12-06, firmware 99)
+
+Cada slot de amp tem 16 KB (`0x4000`). Os amps de fábrica começam com `AM2\0` e têm o nome zerado. Um amp
+importado ocupa os primeiros 8192 bytes do slot e o resto fica em `FF`.
+
+O formato do modelo foi descrito pelo projeto [mefcs-mcp](https://github.com/cayocan/mefcs-mcp) (MIT), que o
+conferiu contra os envios do M-EFCS 3.11. O conversor do MultiFX Editor (`src/main/protocol/nam-a2.ts`) gera
+os mesmos bytes que o dele nos modelos testados.
+
+| Posição | Conteúdo |
+|---|---|
+| 0 | `NAM\0` |
+| 4 | nome, 13 bytes ASCII + NUL |
+| 18 | `64 64 3C 1E` (níveis 100/100 e faixa de entrada 60..30, padrões do M-EFCS) |
+| 24 | EQ fixo, 9 float32: `150,-20,20, 425,-15,15, 1800,-10,10` |
+| 60 | pesos float32 little-endian, seguidos do bloco final (abaixo) |
+
+Só modelos NAM **A2** (`SlimmableContainer`) servem, e o pedal recebe o submodelo **lite** (o de menor
+`max_value`): WaveNet com 1 bloco de camadas, LeakyReLU 0,01, sem FiLM, gating, head1x1 nem grupos, com
+layer1x1 ligado e cabeça de 1 saída. O conjunto precisa caber em 8120 bytes.
+
+Ordem dos pesos no pedal, a partir dos pesos do NAM:
+
+- rechannel, como no NAM;
+- em cada camada: convolução transposta para `[tap][entrada][saída]`, bias, mixin, 1x1 transposto para
+  `[entrada][saída]` e o bias dele;
+- cabeça transposta para `[tap][entrada]`, bias e escala.
+
+Bloco final: `825.0821533`, três zeros, os resíduos das camadas 0..L-2 e a soma das ativações de todas as
+camadas, calculados com entrada zero (estado estacionário que inicia os buffers das convoluções dilatadas).
+
+Duas formas de gravar, ambas testadas de ouvido:
+
+1. **Caminho do M-EFCS:** envia os 8192 bytes para a área temporária (área 5, offset 0, blocos de 1015
+   bytes), escreve `01` em `0xA0000000` (prévia: o pedal toca o modelo no lugar do amp atual) e `00` em
+   `0xF0000000 + slot - 1` (guarda no slot). O pedal às vezes confirma o "guardar" com ACK e não grava nada.
+2. **Gravação direta no slot** (usada pelo MultiFX Editor): apaga os 4 setores do slot, grava os 16 KB em 17
+   blocos e relê. O amp gravado assim toca, e regravar o slot de fábrica volta o som original. Se o slot é
+   o do amp em uso, o pedal fica mudo enquanto ele é apagado e regravado (cerca de 5 s) e depois volta
+   sozinho com o modelo novo, sem trocar de amp nem de preset.
+
+Modelos com `gear_type` `amp_cab` já incluem a caixa; nesse caso o IR CAB do preset deve ficar desligado.

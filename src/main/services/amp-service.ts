@@ -8,7 +8,6 @@ interface AmpPedal {
   readUsrSlot(k: UsrSlotKind, slot: number): Promise<Buffer>
   readUsrHeaders(k: UsrSlotKind): Promise<Buffer[]>
   writeUsrSlot(k: UsrSlotKind, slot: number, data: Uint8Array): Promise<void>
-  reloadLiveAmp(): Promise<void>
 }
 
 export interface AmpImportPlan {
@@ -39,10 +38,8 @@ export class AmpService extends ModelSlotService {
       {
         readSlot: (s) => pedal.readUsrSlot(AMP_SLOTS, s),
         readHeaders: () => pedal.readUsrHeaders(AMP_SLOTS),
-        writeSlot: async (s, d) => {
-          await pedal.writeUsrSlot(AMP_SLOTS, s, d)
-          await pedal.reloadLiveAmp()
-        },
+        // O pedal recarrega sozinho o amp em uso quando o slot dele é regravado (teste de escuta, 2026-12-06).
+        writeSlot: (s, d) => pedal.writeUsrSlot(AMP_SLOTS, s, d),
       },
       backupDir,
       factorySha256,
